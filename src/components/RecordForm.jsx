@@ -70,9 +70,6 @@ function validateRecordFields({ details, email, isVehicle }) {
       errors.vehicleNumber = 'Enter vehicle registration number.'
     }
   } else {
-    if (!details.propertyNumber.trim()) {
-      errors.propertyNumber = 'Enter property number.'
-    }
     if (!details.propertyAddress.trim()) {
       errors.propertyAddress = 'Enter property address.'
     }
@@ -832,25 +829,6 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
           </div>
         ) : (
           <>
-            <div className="field field-full">
-              <label htmlFor="property-number">Property number</label>
-              <input
-                id="property-number"
-                name="propertyNumber"
-                type="text"
-                maxLength={50}
-                className={fieldErrors.propertyNumber ? 'is-invalid' : undefined}
-                aria-invalid={Boolean(fieldErrors.propertyNumber)}
-                value={details.propertyNumber}
-                onChange={updateDetail}
-                required
-              />
-              {fieldErrors.propertyNumber && (
-                <span className="field-error" role="alert">
-                  {fieldErrors.propertyNumber}
-                </span>
-              )}
-            </div>
             <div className="field field-full">
               <label htmlFor="property-address">Property address</label>
               <textarea

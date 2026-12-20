@@ -735,15 +735,17 @@ function SerialLookup({
                       </div>
                     ) : (
                       <>
-                        <div className={getCompactFactTileClass(account.propertyNumber)}>
-                          <span className="owner-fact-icon is-asset" aria-hidden="true">
-                            {getCategoryIcon(account.category)}
-                          </span>
-                          <div className="owner-fact-copy">
-                            <dt>Property number</dt>
-                            <dd>{account.propertyNumber}</dd>
+                        {account.propertyNumber && (
+                          <div className={getCompactFactTileClass(account.propertyNumber)}>
+                            <span className="owner-fact-icon is-asset" aria-hidden="true">
+                              {getCategoryIcon(account.category)}
+                            </span>
+                            <div className="owner-fact-copy">
+                              <dt>Property number</dt>
+                              <dd>{account.propertyNumber}</dd>
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         <div className="owner-fact-tile owner-fact-full">
                           <span className="owner-fact-icon is-address" aria-hidden="true">
