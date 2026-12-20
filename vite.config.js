@@ -21,6 +21,13 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const enableHttps = mode === 'https'
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:3000'
+  const isRemoteHttpsTarget = /^https:\/\//i.test(apiProxyTarget)
+  const apiProxyConfig = {
+    target: apiProxyTarget,
+    changeOrigin: isRemoteHttpsTarget,
+    secure: isRemoteHttpsTarget,
+    xfwd: true,
+  }
 
   return {
     plugins: [
@@ -34,22 +41,12 @@ export default defineConfig(({ mode }) => {
     ].filter(Boolean),
     server: {
       proxy: {
-        '/api': {
-          target: apiProxyTarget,
-          changeOrigin: false,
-          secure: false,
-          xfwd: true,
-        },
+        '/api': apiProxyConfig,
       },
     },
     preview: {
       proxy: {
-        '/api': {
-          target: apiProxyTarget,
-          changeOrigin: false,
-          secure: false,
-          xfwd: true,
-        },
+        '/api': apiProxyConfig,
       },
     },
   }
