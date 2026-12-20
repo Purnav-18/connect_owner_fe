@@ -8707,17 +8707,47 @@
     box-shadow: none;
   }
 
+  .owner-details-page,
+  .owner-details-grid,
+  .owner-details-main,
+  .owner-details-side {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .owner-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .owner-details-main > .weekly-schedule-card,
+  .owner-details-main > .weekly-schedule-card.compact,
+  .details-page-shell .owner-record-details,
+  .owner-details-side .owner-sticker-section {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .weekly-schedule-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .owner-details-side .owner-sticker {
+    max-width: 400px;
+    margin: 0 auto;
+  }
+
+  .owner-hero-identity .owner-name h1 {
+    overflow-wrap: anywhere;
+  }
+
   .public-nav-tabs .public-nav-link.is-active .public-nav-tab-icon {
     width: 48px;
     background: #eef2ff;
     color: #4f46e5;
     box-shadow: inset 0 0 0 1px #e0e7ff;
-  }
-}
-
-@media (max-width: 760px) {
-  .owner-details-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
