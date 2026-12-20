@@ -1,0 +1,978 @@
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { getCategoryLabel } from '../constants/categories.js'
+import { hasAnySchedule } from '../constants/schedule.js'
+import ConnectSticker from './ConnectSticker.jsx'
+import RecordForm from './RecordForm.jsx'
+import WeeklyScheduleTable from './WeeklyScheduleTable.jsx'
+import { copyTextToClipboard } from '../utils/clipboard.js'
+import {
+  formatRegionLocation,
+  toSafeGoogleMapsEmbedUrl,
+  toSafeGoogleMapsOpenUrl,
+  toSafeMailtoHref,
+  toSafeTelHref,
+} from '../utils/sanitize.js'
+import { getSerialUrl } from '../utils/serialRoutes.js'
+import { buildStructuredShareText } from '../utils/shareRecord.js'
+import { createStickerPngBlob } from '../utils/stickerPng.js'
+import { findAccount } from '../services/accountApi.js'
+
+const QrScannerModal = lazy(() => import('./QrScannerModal.jsx'))
+
+function getCompactFactTileClass(value) {
+  const length = String(value || '').trim().length
+  if (length >= 15) {
+    return 'owner-fact-tile is-compact-value is-dense-lg'
+  }
+  if (length >= 11) {
+    return 'owner-fact-tile is-compact-value is-dense-md'
+  }
+  return 'owner-fact-tile is-compact-value'
+}
+
+function formatCreatedAt(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return 'Not available'
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+function getCategoryIcon(category) {
+  switch (category) {
+    case 'vehicle':
+    case 'car':
+    case 'bike':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M5 17h14M6 17v2M18 17v2M4 12l2-5h12l2 5v5H4v-5Z" />
+          <circle cx="7.5" cy="14.5" r="1" />
+          <circle cx="16.5" cy="14.5" r="1" />
+        </svg>
+      )
+    case 'shop':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 10h16v10H4zM3 10l1.5-5h15L21 10" />
+          <path d="M9 20v-5h6v5" />
+        </svg>
+      )
+    default:
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="m3 11 9-7 9 7v9H3v-9Z" />
+          <path d="M9 20v-6h6v6" />
+        </svg>
+      )
+  }
+}
+
+function CopyStatusIcon({ copied }) {
+  return copied ? (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m5 12 5 5 9-9" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  )
+}
+
+function getLookupErrorMessage(error) {
+  if (error instanceof TypeError) {
+    return 'Could not reach the server. Check that the backend and local MongoDB are running.'
+  }
+  if (error?.status === 404) {
+    return 'Record not found. Please check the CO ID and try again.'
+  }
+  return error?.message || 'Unable to check that CO ID right now.'
+}
+
+function SerialLookup({
+  initialSerialNumber,
+  initialAccount,
+  createdAt,
+  onSubmitSerial,
+  displayOnly = false,
+}) {
+  const [serialNumber, setSerialNumber] = useState(
+    initialSerialNumber || initialAccount?.serialNumber || '',
+  )
+  const [account, setAccount] = useState(initialAccount || null)
+  const [message, setMessage] = useState(null)
+  const [isLoading, setIsLoading] = useState(Boolean(initialSerialNumber && !initialAccount))
+  const [isScannerOpen, setIsScannerOpen] = useState(false)
+  const [isEmergencyCallOpen, setIsEmergencyCallOpen] = useState(false)
+  const [copiedField, setCopiedField] = useState('')
+  const [shareNotice, setShareNotice] = useState('')
+  const preparedStickerRef = useRef(null)
+  const lookupAbortRef = useRef(null)
+  const emergencyDialogRef = useRef(null)
+
+  useEffect(() => () => lookupAbortRef.current?.abort(), [])
+
+  useEffect(() => {
+    const dialog = emergencyDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (isEmergencyCallOpen) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [isEmergencyCallOpen])
+
+  useEffect(() => {
+    if (!copiedField) {
+      return undefined
+    }
+    const timer = window.setTimeout(() => setCopiedField(''), 1800)
+    return () => window.clearTimeout(timer)
+  }, [copiedField])
+
+  useEffect(() => {
+    if (!shareNotice) {
+      return undefined
+    }
+    const timer = window.setTimeout(() => setShareNotice(''), 4500)
+    return () => window.clearTimeout(timer)
+  }, [shareNotice])
+
+  async function handleCopyValue(fieldKey, text) {
+    try {
+      await copyTextToClipboard(text)
+      setCopiedField(fieldKey)
+    } catch {
+      // Ignore if clipboard access is blocked
+    }
+  }
+
+  useEffect(() => {
+    if (initialAccount || !initialSerialNumber) {
+      return undefined
+    }
+
+    const controller = new AbortController()
+    let isCurrentRequest = true
+
+    findAccount(initialSerialNumber, controller.signal)
+      .then((result) => {
+        if (isCurrentRequest) {
+          setAccount(result.account)
+        }
+      })
+      .catch((error) => {
+        if (isCurrentRequest && error.name !== 'AbortError') {
+          setMessage({
+            type: 'error',
+            status: error.status,
+            text: getLookupErrorMessage(error),
+          })
+        }
+      })
+      .finally(() => {
+        if (isCurrentRequest) {
+          setIsLoading(false)
+        }
+      })
+
+    return () => {
+      isCurrentRequest = false
+      controller.abort()
+    }
+  }, [initialAccount, initialSerialNumber])
+
+  async function performLookup(rawSerial) {
+    const trimmed = String(rawSerial || '').trim()
+    if (!trimmed) {
+      return
+    }
+
+    lookupAbortRef.current?.abort()
+    const controller = new AbortController()
+    lookupAbortRef.current = controller
+    setMessage(null)
+    setIsLoading(true)
+
+    try {
+      const result = await findAccount(trimmed, controller.signal)
+      if (lookupAbortRef.current !== controller) {
+        return
+      }
+      onSubmitSerial(trimmed, result.account)
+    } catch (error) {
+      if (error?.name === 'AbortError' || lookupAbortRef.current !== controller) {
+        return
+      }
+      setMessage({
+        type: 'error',
+        status: error.status,
+        text: getLookupErrorMessage(error),
+      })
+    } finally {
+      if (lookupAbortRef.current === controller) {
+        setIsLoading(false)
+      }
+    }
+  }
+
+  useEffect(() => {
+    preparedStickerRef.current = null
+    if (displayOnly || !account?.serialNumber || account.status === 'inactive') {
+      return undefined
+    }
+    let cancelled = false
+    const recordUrl = getSerialUrl(account.serialNumber)
+    createStickerPngBlob({
+      serialNumber: account.serialNumber,
+      recordUrl,
+      isInactive: false,
+    })
+      .then((blob) => {
+        if (cancelled || typeof File !== 'function') {
+          return
+        }
+        preparedStickerRef.current = new File(
+          [blob],
+          `connect-sticker-${account.serialNumber}.png`,
+          { type: 'image/png' },
+        )
+      })
+      .catch(() => {
+        if (!cancelled) {
+          preparedStickerRef.current = null
+        }
+      })
+    return () => {
+      cancelled = true
+      preparedStickerRef.current = null
+    }
+  }, [account?.serialNumber, account?.status, displayOnly])
+
+  async function handleDirectShare() {
+    if (!account) {
+      return
+    }
+    setShareNotice('')
+    const shareUrl = getSerialUrl(account.serialNumber)
+    const structuredText = buildStructuredShareText(account, shareUrl, locationHref)
+    const title = `Connect Owner Card CO ID ${account.serialNumber} — ${account.ownerName}`
+    const stickerFile = preparedStickerRef.current
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      const filePayload =
+        stickerFile &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ title, text: structuredText, files: [stickerFile] })
+          ? { title, text: structuredText, files: [stickerFile] }
+          : null
+
+      try {
+        await navigator.share(
+          filePayload || {
+            title,
+            text: structuredText,
+            url: shareUrl,
+          },
+        )
+        return
+      } catch (error) {
+        if (error?.name === 'AbortError') {
+          return
+        }
+        if (filePayload) {
+          try {
+            await navigator.share({
+              title,
+              text: structuredText,
+              url: shareUrl,
+            })
+            return
+          } catch (fallbackError) {
+            if (fallbackError?.name === 'AbortError') {
+              return
+            }
+          }
+        }
+      }
+    }
+
+    await handleCopyValue('share', structuredText)
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setShareNotice(
+        'Mobile system share requires HTTPS (open this site on https://) — full details copied instead.',
+      )
+    } else {
+      setShareNotice('System share is unavailable in this browser — full details copied.')
+    }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    performLookup(serialNumber)
+  }
+
+  const isVehicle = account && ['vehicle', 'car', 'bike'].includes(account.category)
+  const regionLocation = formatRegionLocation(account)
+  const heroSubtitle = account
+    ? (isVehicle
+        ? [account.addressLine, regionLocation]
+        : [
+            account.propertyNumber,
+            account.propertyAddress || account.addressLine,
+            regionLocation,
+          ]
+      )
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const locationHref = account ? toSafeGoogleMapsOpenUrl(account.locationUrl) : ''
+  const locationEmbedHref = account
+    ? toSafeGoogleMapsEmbedUrl(account.locationUrl, account.propertyAddress)
+    : ''
+  const contactTelHref = account ? toSafeTelHref(account.contactNumber) : ''
+  const emergencyTelHref = account ? toSafeTelHref(account.emergencyNumber) : ''
+  const contactMailtoHref = account ? toSafeMailtoHref(account.email) : ''
+  const isInactive = account?.status === 'inactive'
+  const ownerInitials = account?.ownerName
+    ?.split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('')
+
+  const showSearchForm = !displayOnly && !initialSerialNumber
+
+  return (
+    <section aria-label={displayOnly ? 'Account details and QR sticker' : 'CO ID lookup'}>
+      {showSearchForm && (
+        <>
+          <form className="record-form" onSubmit={handleSubmit}>
+            <div className="field">
+              <label htmlFor="lookup-serial-number">CO ID</label>
+              <input
+                id="lookup-serial-number"
+                name="serialNumber"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="Enter 8-digit CO ID"
+                value={serialNumber}
+                onChange={(event) => {
+                  setSerialNumber(event.target.value)
+                  setAccount(null)
+                  setMessage(null)
+                }}
+                pattern="[0-9]{1,32}"
+                maxLength={32}
+                required
+              />
+            </div>
+            <button type="submit" disabled={isLoading}>
+              {isLoading ? 'Searching…' : 'Find details'}
+              {!isLoading && <span aria-hidden="true">→</span>}
+            </button>
+          </form>
+
+          <div className="lookup-divider" aria-hidden="true">
+            <span>or</span>
+          </div>
+
+          <button
+            className="scan-find-button"
+            type="button"
+            onClick={() => setIsScannerOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" />
+              <rect x="7" y="7" width="4" height="4" rx="0.5" />
+              <rect x="13" y="7" width="4" height="4" rx="0.5" />
+              <rect x="7" y="13" width="4" height="4" rx="0.5" />
+              <path d="M13 13h4v4h-2" />
+            </svg>
+            <span>Scan &amp; find CO ID account</span>
+          </button>
+
+          {isScannerOpen && (
+            <Suspense fallback={null}>
+              <QrScannerModal
+                isOpen={isScannerOpen}
+                onClose={() => setIsScannerOpen(false)}
+                onDetected={(scannedSerial) => {
+                  setIsScannerOpen(false)
+                  setSerialNumber(scannedSerial)
+                  performLookup(scannedSerial)
+                }}
+              />
+            </Suspense>
+          )}
+        </>
+      )}
+
+      {!displayOnly && isLoading && (
+        initialSerialNumber ? (
+          <div className="details-status-card is-loading" role="status" aria-live="polite">
+            <span className="details-status-spinner" aria-hidden="true" />
+            <div>
+              <strong>Loading CO ID record {initialSerialNumber}</strong>
+              <p>Fetching verified owner details…</p>
+            </div>
+          </div>
+        ) : (
+          <p className="feedback" role="status">
+            Loading record details…
+          </p>
+        )
+      )}
+
+      {!displayOnly && message && (
+        initialSerialNumber ? (
+          <div className={`details-status-card is-${message.type || 'info'}`} role="status" aria-live="polite">
+            {message.status === 404 ? (
+              <strong>{message.text}</strong>
+            ) : (
+              <div>
+                <strong>{message.type === 'error' ? 'Record unavailable' : 'Record update'}</strong>
+                <p>{message.text}</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className={`feedback ${message.type}`} role="status" aria-live="polite">
+            {message.text}
+          </p>
+        )
+      )}
+
+      {account && isInactive && !displayOnly && (
+        <div className="activation-panel">
+          <div className="activation-panel-header">
+            <div>
+              <span className="hero-pill">NEW CO ID ACTIVATION</span>
+              <h2>Activate CO ID {account.serialNumber}</h2>
+              <p className="section-intro">
+                Add the owner and asset details, including a required email address, to
+                activate this sticker.
+              </p>
+            </div>
+            <span className="account-status inactive">Inactive</span>
+          </div>
+          <RecordForm
+            key={account.serialNumber}
+            initialAccount={account}
+            mode="activate"
+            onSaved={(updatedAccount) => setAccount(updatedAccount)}
+          />
+        </div>
+      )}
+
+      {account && (!isInactive || displayOnly) && (
+        displayOnly ? (
+          <article className="owner-card owner-card-admin-view" aria-live="polite">
+            <section
+              className="owner-record-details"
+              id="owner-record-details"
+              aria-labelledby="owner-record-title"
+            >
+              <header className="owner-record-heading">
+                <div className="owner-avatar" aria-hidden="true">
+                  {ownerInitials || (isInactive ? '·' : '?')}
+                </div>
+                <div className="owner-name">
+                  <span>{isInactive ? 'CO ID STATUS' : 'REGISTERED OWNER'}</span>
+                  <h3 id="owner-record-title">
+                    {isInactive ? 'Awaiting activation' : account.ownerName}
+                  </h3>
+                </div>
+              </header>
+
+              <dl className="admin-view-details">
+                <div>
+                  <dt>Contact</dt>
+                  <dd>
+                    {!isInactive && account.contactNumber ? (
+                      contactTelHref ? (
+                        <a className="contact-link" href={contactTelHref}>
+                          {account.contactNumber}
+                        </a>
+                      ) : (
+                        account.contactNumber
+                      )
+                    ) : (
+                      '—'
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Email</dt>
+                  <dd>
+                    {!isInactive && account.email ? (
+                      contactMailtoHref ? (
+                        <a className="contact-link" href={contactMailtoHref}>
+                          {account.email}
+                        </a>
+                      ) : (
+                        account.email
+                      )
+                    ) : (
+                      '—'
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Vehicle / property</dt>
+                  <dd>
+                    {!isInactive
+                      ? (isVehicle ? account.vehicleNumber : account.propertyNumber) || '—'
+                      : '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Account created</dt>
+                  <dd>
+                    <time dateTime={createdAt || undefined}>{formatCreatedAt(createdAt)}</time>
+                  </dd>
+                </div>
+                <div className="admin-view-detail-full">
+                  <dt>Address</dt>
+                  <dd>{!isInactive ? account.propertyAddress || '—' : '—'}</dd>
+                </div>
+                {!isVehicle && (
+                  <div className="admin-view-detail-full">
+                    <dt>Location</dt>
+                    <dd>
+                      {!isInactive && locationHref ? (
+                        <a
+                          className="contact-link"
+                          href={locationHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={locationHref}
+                        >
+                          Open in Google Maps ↗
+                        </a>
+                      ) : (
+                        '—'
+                      )}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              {!isInactive && !isVehicle && hasAnySchedule(account.weeklySchedule) && (
+                <WeeklyScheduleTable schedule={account.weeklySchedule} compact />
+              )}
+            </section>
+
+            <div className="owner-sticker-stage">
+              <ConnectSticker
+                serialNumber={account.serialNumber}
+                contactNumber={account.contactNumber}
+                isInactive={isInactive}
+              />
+            </div>
+          </article>
+        ) : (
+          <article className="owner-details-page" aria-live="polite">
+            <section className="owner-hero-card" aria-labelledby="owner-record-title">
+              <div className="owner-hero-strip">
+                <div className="owner-hero-badges">
+                  <span className="owner-hero-verified">
+                    <span className="owner-verified-dot" aria-hidden="true" />
+                    Verified Active
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="owner-serial-pill"
+                  onClick={() => handleCopyValue('serial', account.serialNumber)}
+                  aria-label={copiedField === 'serial' ? 'CO ID copied' : 'Copy CO ID'}
+                  title={copiedField === 'serial' ? 'Copied' : 'Copy CO ID'}
+                >
+                  <span className="serial-label">CO ID</span>
+                  <strong className="serial-value">{account.serialNumber}</strong>
+                  <span
+                    className={`owner-serial-copy${
+                      copiedField === 'serial' ? ' is-copied' : ''
+                    }`}
+                  >
+                    <CopyStatusIcon copied={copiedField === 'serial'} />
+                  </span>
+                </button>
+              </div>
+
+              <div className="owner-hero-body">
+                <div className="owner-hero-identity">
+                  <div className="owner-avatar" aria-hidden="true">
+                    {ownerInitials || '?'}
+                  </div>
+                  <div className="owner-name">
+                    <div className="owner-name-top">
+                      <span>REGISTERED OWNER</span>
+                      <span
+                        className="owner-category-chip"
+                        title={getCategoryLabel(account.category)}
+                      >
+                        {getCategoryIcon(account.category)}
+                        <span>{getCategoryLabel(account.category)}</span>
+                      </span>
+                    </div>
+                    <h1 id="owner-record-title">{account.ownerName}</h1>
+                    {heroSubtitle && <p className="owner-hero-sub">{heroSubtitle}</p>}
+                  </div>
+                </div>
+
+                <div className="owner-quick-actions">
+                  {contactTelHref && (
+                    <a className="owner-action-primary" href={contactTelHref}>
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                      </svg>
+                      <span>Call owner</span>
+                    </a>
+                  )}
+                  {emergencyTelHref && (
+                    <button
+                      type="button"
+                      className="owner-action-emergency"
+                      onClick={() => setIsEmergencyCallOpen(true)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                      </svg>
+                      <span>Emergency call</span>
+                    </button>
+                  )}
+                  {!isVehicle && locationHref && (
+                    <a
+                      className="owner-action-secondary"
+                      href={locationHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
+                        <circle cx="12" cy="11" r="2.2" />
+                      </svg>
+                      <span>Directions</span>
+                    </a>
+                  )}
+                  <button
+                    className="owner-action-secondary"
+                    type="button"
+                    onClick={handleDirectShare}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <circle cx="18" cy="5" r="3" />
+                      <circle cx="6" cy="12" r="3" />
+                      <circle cx="18" cy="19" r="3" />
+                      <path d="M8.6 13.5 15.4 17.5M15.4 6.5 8.6 10.5" />
+                    </svg>
+                    <span>{copiedField === 'share' ? 'Copied details' : 'Share'}</span>
+                  </button>
+                </div>
+              </div>
+              {shareNotice && (
+                <p className="owner-share-notice" role="status" aria-live="polite">
+                  {shareNotice}
+                </p>
+              )}
+            </section>
+
+            <div className="owner-details-grid">
+              <div className="owner-details-main">
+                <section
+                  className="owner-record-details"
+                  id="owner-record-details"
+                  aria-label="Contact and asset details"
+                >
+                  <div className="owner-panel-header">
+                    <div>
+                      <h2>Contact &amp; asset details</h2>
+                      <p>Direct details provided by the verified sticker owner.</p>
+                    </div>
+                  </div>
+
+                  <dl className="owner-facts-modern">
+                    <div className={getCompactFactTileClass(account.contactNumber)}>
+                      <span className="owner-fact-icon is-phone" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                        </svg>
+                      </span>
+                      <div className="owner-fact-copy">
+                        <dt>Contact number</dt>
+                        <dd>
+                          {contactTelHref ? (
+                            <a className="contact-link" href={contactTelHref}>
+                              {account.contactNumber}
+                            </a>
+                          ) : (
+                            <span>{account.contactNumber}</span>
+                          )}
+                        </dd>
+                      </div>
+                    </div>
+
+                    {isVehicle ? (
+                      <div className={getCompactFactTileClass(account.vehicleNumber)}>
+                        <span className="owner-fact-icon is-asset" aria-hidden="true">
+                          {getCategoryIcon(account.category)}
+                        </span>
+                        <div className="owner-fact-copy">
+                          <dt>Vehicle number</dt>
+                          <dd>{account.vehicleNumber}</dd>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className={getCompactFactTileClass(account.propertyNumber)}>
+                          <span className="owner-fact-icon is-asset" aria-hidden="true">
+                            {getCategoryIcon(account.category)}
+                          </span>
+                          <div className="owner-fact-copy">
+                            <dt>Property number</dt>
+                            <dd>{account.propertyNumber}</dd>
+                          </div>
+                        </div>
+
+                        <div className="owner-fact-tile owner-fact-full">
+                          <span className="owner-fact-icon is-address" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" focusable="false">
+                              <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
+                              <circle cx="12" cy="11" r="2.2" />
+                            </svg>
+                          </span>
+                          <div className="owner-fact-copy">
+                            <dt>Property address</dt>
+                            <dd>{account.propertyAddress}</dd>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {account.emergencyNumber && (
+                      <div className="owner-fact-tile owner-fact-full owner-fact-emergency">
+                        <span className="owner-fact-icon is-emergency" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M12 9v4M12 17h.01" />
+                            <path d="M10.3 3.9 2.6 17.1a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+                          </svg>
+                        </span>
+                        <div className="owner-fact-copy">
+                          <dt>Emergency contact</dt>
+                          <dd className="owner-emergency-row">
+                            {emergencyTelHref ? (
+                              <a
+                                className="contact-link is-emergency-link"
+                                href={emergencyTelHref}
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  setIsEmergencyCallOpen(true)
+                                }}
+                              >
+                                {account.emergencyNumber}
+                              </a>
+                            ) : (
+                              <span>{account.emergencyNumber}</span>
+                            )}
+                            <span className="owner-emergency-badge">
+                              Call only in emergency
+                            </span>
+                          </dd>
+                        </div>
+                      </div>
+                    )}
+
+                    {account.hideAddress ? (
+                      <div className="owner-fact-tile owner-fact-full owner-fact-private">
+                        <span className="owner-fact-icon is-private" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" focusable="false">
+                            <rect x="4" y="11" width="16" height="9" rx="2" />
+                            <path d="M8 11V7a4 4 0 1 1 8 0v4" />
+                          </svg>
+                        </span>
+                        <div className="owner-fact-copy">
+                          <dt>Address &amp; Location</dt>
+                          <dd>Hidden by owner for privacy</dd>
+                        </div>
+                      </div>
+                    ) : (
+                      (account.addressLine || regionLocation) && (
+                        <div className="owner-fact-tile owner-fact-full">
+                          <span className="owner-fact-icon is-address" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" focusable="false">
+                              <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
+                              <circle cx="12" cy="11" r="2.2" />
+                            </svg>
+                          </span>
+                          <div className="owner-fact-copy">
+                            <dt>
+                              {account.addressLine && regionLocation
+                                ? 'Address & Location'
+                                : account.addressLine
+                                  ? 'Address line'
+                                  : 'Area / District / State & PIN'}
+                            </dt>
+                            {account.addressLine && <dd>{account.addressLine}</dd>}
+                            {regionLocation && <dd>{regionLocation}</dd>}
+                          </div>
+                        </div>
+                      )
+                    )}
+
+                    {!isVehicle && locationHref && (
+                      <div className="owner-fact-tile owner-fact-full">
+                        <span className="owner-fact-icon is-map" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20V6.5Z" />
+                            <path d="M9 4v13.5M15 6.5V20" />
+                          </svg>
+                        </span>
+                        <div className="owner-fact-copy">
+                          <div className="owner-map-header-row">
+                            <dt>Location map</dt>
+                            <a
+                              className="contact-link owner-map-open-link"
+                              href={locationHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={locationHref}
+                            >
+                              Open in Google Maps ↗
+                            </a>
+                          </div>
+                          {locationEmbedHref && (
+                            <dd className="owner-mini-map-dd">
+                              <div className="owner-mini-map-wrap">
+                                <iframe
+                                  className="owner-mini-map-frame"
+                                  src={locationEmbedHref}
+                                  title={`Map location for ${account.ownerName || 'owner'}`}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer-when-downgrade"
+                                  allowFullScreen
+                                />
+                                <a
+                                  className="owner-mini-map-visit-pill"
+                                  href={locationHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  Visit Google Maps ↗
+                                </a>
+                              </div>
+                            </dd>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+
+                {!isVehicle && hasAnySchedule(account.weeklySchedule) && (
+                  <WeeklyScheduleTable schedule={account.weeklySchedule} compact />
+                )}
+              </div>
+
+              <aside className="owner-details-side">
+                <div className="owner-sticker-section">
+                  <div className="sticker-section-header">
+                    <div>
+                      <h2>QR sticker</h2>
+                      <p>Scan to open this page or print a copy.</p>
+                    </div>
+                    <button
+                      className="owner-action-secondary"
+                      type="button"
+                      onClick={() => window.print()}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                        <rect x="6" y="14" width="12" height="7" />
+                      </svg>
+                      <span>Print</span>
+                    </button>
+                  </div>
+                  <div className="owner-sticker-stage">
+                    <ConnectSticker
+                      serialNumber={account.serialNumber}
+                      contactNumber={account.contactNumber}
+                      isInactive={isInactive}
+                    />
+                  </div>
+                  <p className="owner-sticker-footnote">
+                    Works on any phone camera—no app download required.
+                  </p>
+                </div>
+              </aside>
+            </div>
+
+            {emergencyTelHref && (
+              <dialog
+                ref={emergencyDialogRef}
+                className="emergency-call-dialog"
+                aria-labelledby="emergency-call-modal-title"
+                onClose={() => setIsEmergencyCallOpen(false)}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setIsEmergencyCallOpen(false)
+                  }
+                }}
+              >
+                <section className="emergency-call-modal">
+                  <div className="emergency-call-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" focusable="false">
+                      <path d="M12 9v4M12 17h.01" />
+                      <path d="M10.3 3.9 2.6 17.1a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+                    </svg>
+                  </div>
+                  <h2 id="emergency-call-modal-title">Emergency call confirmation</h2>
+                  <p>
+                    Call this number <strong>only in a real emergency</strong> involving{' '}
+                    <strong>{account.ownerName}</strong>. For normal enquiries, use the primary
+                    owner contact instead.
+                  </p>
+                  <div className="emergency-call-number-box">
+                    <span>Emergency number</span>
+                    <strong>{account.emergencyNumber}</strong>
+                  </div>
+                  <div className="emergency-call-actions">
+                    <button
+                      type="button"
+                      className="dashboard-secondary-button"
+                      onClick={() => setIsEmergencyCallOpen(false)}
+                    >
+                      Cancel
+                    </button>
+                    <a
+                      className="emergency-confirm-call-btn"
+                      href={emergencyTelHref}
+                      onClick={() => setIsEmergencyCallOpen(false)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                      </svg>
+                      <span>Yes, call now</span>
+                    </a>
+                  </div>
+                </section>
+              </dialog>
+            )}
+          </article>
+        )
+      )}
+    </section>
+  )
+}
+
+export default SerialLookup
