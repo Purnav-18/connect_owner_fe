@@ -1,9 +1,7 @@
 import {
   WEEK_DAYS,
-  formatDuration,
   formatTimeRange,
   getDayTotalMinutes,
-  getWeekTotalMinutes,
   hasAnySchedule,
   normalizeWeeklySchedule,
 } from '../constants/schedule.js'
@@ -14,7 +12,6 @@ function WeeklyScheduleTable({ schedule, compact = false }) {
   }
 
   const normalized = normalizeWeeklySchedule(schedule)
-  const weekMinutes = getWeekTotalMinutes(normalized)
 
   return (
     <section
@@ -23,9 +20,6 @@ function WeeklyScheduleTable({ schedule, compact = false }) {
     >
       <div className="weekly-schedule-header">
         <h4>Weekly schedule</h4>
-        <span className="weekly-total-badge">
-          {formatDuration(weekMinutes, '0h')} / week
-        </span>
       </div>
       <div className="weekly-schedule-wrap">
         <table className="weekly-schedule-table">
@@ -34,7 +28,6 @@ function WeeklyScheduleTable({ schedule, compact = false }) {
               <th scope="col">Day</th>
               <th scope="col">Morning</th>
               <th scope="col">Evening</th>
-              <th scope="col">Open</th>
             </tr>
           </thead>
           <tbody>
@@ -46,11 +39,6 @@ function WeeklyScheduleTable({ schedule, compact = false }) {
                   <td>{compact ? dayInfo.shortLabel : dayInfo.label}</td>
                   <td>{formatTimeRange(entry.morningOpen, entry.morningClose)}</td>
                   <td>{formatTimeRange(entry.eveningOpen, entry.eveningClose)}</td>
-                  <td>
-                    <span className={`schedule-duration ${dayMinutes === 0 ? 'closed' : ''}`}>
-                      {formatDuration(dayMinutes, 'Closed')}
-                    </span>
-                  </td>
                 </tr>
               )
             })}

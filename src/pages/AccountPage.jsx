@@ -176,6 +176,91 @@ function AccountPage() {
   const isContactRoute = lookupRoute.page === 'contact'
   const isDetailsRoute = lookupRoute.page === 'details'
 
+  const renderNavLinks = (includeDesktopBack) => (
+    <>
+      {includeDesktopBack && !isHomeRoute && (
+        <a
+          className="lookup-back-button public-nav-desktop-back"
+          href={getHomePath()}
+          onClick={resetLookup}
+        >
+          {isDetailsRoute ? '← Back to lookup' : '← Lookup'}
+        </a>
+      )}
+      <a
+        className={`public-nav-link public-nav-mobile-only${
+          isHomeRoute || isDetailsRoute ? ' is-active' : ''
+        }`}
+        href={activeLookupSerial ? getSerialPath(activeLookupSerial) : getHomePath()}
+        onClick={openLookupTab}
+      >
+        <span className="public-nav-tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </span>
+        <span className="public-nav-tab-label">Lookup</span>
+      </a>
+      {isBuySystemEnabled && (
+        <a
+          className={`public-nav-link public-nav-buy${isBuyRoute ? ' is-active' : ''}`}
+          href={getBuyPath()}
+          onClick={showBuy}
+        >
+          <span className="public-nav-tab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M6 7h12l1 13H5L6 7Z" />
+              <path d="M9 7a3 3 0 0 1 6 0" />
+            </svg>
+          </span>
+          <span className="public-nav-tab-label">Buy Packet</span>
+        </a>
+      )}
+      <a
+        className={`public-nav-link${isGuideRoute ? ' is-active' : ''}`}
+        href={getGuidePath()}
+        onClick={showGuide}
+      >
+        <span className="public-nav-tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
+            <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5A2.5 2.5 0 0 1 20 22V5.5Z" />
+          </svg>
+        </span>
+        <span className="public-nav-tab-label">How to Use</span>
+      </a>
+      <a
+        className={`public-nav-link${isFeaturesRoute ? ' is-active' : ''}`}
+        href={getFeaturesPath()}
+        onClick={showFeatures}
+      >
+        <span className="public-nav-tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <rect x="3" y="3" width="8" height="8" rx="2" />
+            <rect x="13" y="3" width="8" height="8" rx="2" />
+            <rect x="3" y="13" width="8" height="8" rx="2" />
+            <rect x="13" y="13" width="8" height="8" rx="2" />
+          </svg>
+        </span>
+        <span className="public-nav-tab-label">Features</span>
+      </a>
+      <a
+        className={`public-nav-link${isContactRoute ? ' is-active' : ''}`}
+        href={getContactPath()}
+        onClick={showContact}
+      >
+        <span className="public-nav-tab-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+            <path d="m4 7 8 6 8-6" />
+          </svg>
+        </span>
+        <span className="public-nav-tab-label">Contact</span>
+      </a>
+    </>
+  )
+
   return (
     <div className="public-shell">
       <header className="public-navbar">
@@ -200,86 +285,7 @@ function AccountPage() {
           </a>
 
           <nav className="public-nav-tabs" aria-label="Primary navigation">
-            {!isHomeRoute && (
-              <a
-                className="lookup-back-button public-nav-desktop-back"
-                href={getHomePath()}
-                onClick={resetLookup}
-              >
-                {isDetailsRoute ? '← Back to lookup' : '← Lookup'}
-              </a>
-            )}
-            <a
-              className={`public-nav-link public-nav-mobile-only${
-                isHomeRoute || isDetailsRoute ? ' is-active' : ''
-              }`}
-              href={activeLookupSerial ? getSerialPath(activeLookupSerial) : getHomePath()}
-              onClick={openLookupTab}
-            >
-              <span className="public-nav-tab-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.5-3.5" />
-                </svg>
-              </span>
-              <span className="public-nav-tab-label">Lookup</span>
-            </a>
-            {isBuySystemEnabled && (
-              <a
-                className={`public-nav-link public-nav-buy${isBuyRoute ? ' is-active' : ''}`}
-                href={getBuyPath()}
-                onClick={showBuy}
-              >
-                <span className="public-nav-tab-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" focusable="false">
-                    <path d="M6 7h12l1 13H5L6 7Z" />
-                    <path d="M9 7a3 3 0 0 1 6 0" />
-                  </svg>
-                </span>
-                <span className="public-nav-tab-label">Buy Packet</span>
-              </a>
-            )}
-            <a
-              className={`public-nav-link${isGuideRoute ? ' is-active' : ''}`}
-              href={getGuidePath()}
-              onClick={showGuide}
-            >
-              <span className="public-nav-tab-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                  <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
-                  <path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5A2.5 2.5 0 0 1 20 22V5.5Z" />
-                </svg>
-              </span>
-              <span className="public-nav-tab-label">How to Use</span>
-            </a>
-            <a
-              className={`public-nav-link${isFeaturesRoute ? ' is-active' : ''}`}
-              href={getFeaturesPath()}
-              onClick={showFeatures}
-            >
-              <span className="public-nav-tab-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                  <rect x="3" y="3" width="8" height="8" rx="2" />
-                  <rect x="13" y="3" width="8" height="8" rx="2" />
-                  <rect x="3" y="13" width="8" height="8" rx="2" />
-                  <rect x="13" y="13" width="8" height="8" rx="2" />
-                </svg>
-              </span>
-              <span className="public-nav-tab-label">Features</span>
-            </a>
-            <a
-              className={`public-nav-link${isContactRoute ? ' is-active' : ''}`}
-              href={getContactPath()}
-              onClick={showContact}
-            >
-              <span className="public-nav-tab-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" focusable="false">
-                  <rect x="3" y="5" width="18" height="14" rx="2.5" />
-                  <path d="m4 7 8 6 8-6" />
-                </svg>
-              </span>
-              <span className="public-nav-tab-label">Contact</span>
-            </a>
+            {renderNavLinks(true)}
           </nav>
 
           {isDetailsRoute && (
@@ -436,6 +442,10 @@ function AccountPage() {
           </div>
         </div>
       </footer>
+
+      <nav className="public-bottom-tabs" aria-label="Bottom navigation">
+        {renderNavLinks(false)}
+      </nav>
     </div>
   )
 }
