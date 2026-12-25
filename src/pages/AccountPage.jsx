@@ -28,6 +28,7 @@ const supportedTypes = [
   { id: 'vehicle', label: 'Vehicle' },
   { id: 'house', label: 'House' },
   { id: 'shop', label: 'Shop' },
+  { id: 'doctor', label: 'Doctor' },
 ]
 
 function getRouteFromLocation() {
@@ -310,7 +311,7 @@ function AccountPage() {
                 <span className="hero-pill">QR &amp; CO ID TAGS</span>
                 <h1 id="page-title">Owner details, all in one place.</h1>
                 <p className="hero-lead">
-                  Look up a vehicle, house, or shop owner using the CO ID on any
+                  Look up a vehicle, house, shop, or doctor using the CO ID on any
                   Connect sticker—or enter an inactive CO ID to activate it in seconds.
                 </p>
               </div>

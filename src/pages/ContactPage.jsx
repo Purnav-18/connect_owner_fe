@@ -117,7 +117,7 @@ function ContactPage() {
           <div className="contact-help-topics">
             <h2>How our team can help</h2>
             <ul>
-              <li>Activating an unassigned vehicle, house, or shop sticker</li>
+              <li>Activating an unassigned vehicle, house, shop, or doctor sticker</li>
               <li>Updating contact numbers, property addresses, or shop hours</li>
               <li>Clearing or transferring an existing CO ID record</li>
               <li>Reporting QR sticker issues or technical errors</li>

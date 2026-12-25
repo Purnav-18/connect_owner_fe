@@ -2,6 +2,7 @@ export const categories = [
   { value: 'vehicle', label: 'Vehicle' },
   { value: 'house', label: 'House' },
   { value: 'shop', label: 'Shop' },
+  { value: 'doctor', label: 'Doctor' },
 ]
 
 export function getCategoryLabel(value) {

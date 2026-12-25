@@ -18,9 +18,9 @@ const GUIDE_STEPS = [
   {
     id: 'select-category',
     step: 'STEP 03',
-    title: 'Select Vehicle, House or Shop',
+    title: 'Select Vehicle, House, Shop or Doctor',
     description:
-      'Pick your category on the activation screen, then enter your owner name, phone number, vehicle or property details, Maps link, and hours.',
+      'Pick your category on the activation screen, then enter your owner name, phone number, vehicle or property details, Maps link, and hours. Doctor records require an official website.',
   },
   {
     id: 'generate-details',
@@ -131,6 +131,7 @@ function GuidePage({ onNavigateHome, onNavigateContact }) {
             <strong>Vehicle:</strong> Owner name, vehicle number &amp; tap-to-call contact.{' '}
             <strong>House &amp; Shop:</strong> Property number, address, Google Maps link &amp;
             7-day opening timings.
+            {' '}<strong>Doctor:</strong> Clinic details, opening timings &amp; a required official website.
           </p>
         </article>
       </div>

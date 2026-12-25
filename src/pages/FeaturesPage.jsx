@@ -58,6 +58,10 @@ const USE_CASE_TAGS = [
     label: 'House',
     detail: 'Direct location & availability status',
   },
+  {
+    label: 'Doctor',
+    detail: 'Clinic details, timings & required official website',
+  },
 ]
 
 function renderFeatureIcon(id) {

@@ -7,6 +7,7 @@ import WeeklyScheduleTable from './WeeklyScheduleTable.jsx'
 import { copyTextToClipboard } from '../utils/clipboard.js'
 import {
   formatRegionLocation,
+  toSafeHttpUrl,
   toSafeGoogleMapsEmbedUrl,
   toSafeGoogleMapsOpenUrl,
   toSafeMailtoHref,
@@ -44,6 +45,15 @@ function formatCreatedAt(value) {
 
 function getCategoryIcon(category) {
   switch (category) {
+    case 'doctor':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M9 3h6v4a3 3 0 0 1-6 0V3Z" />
+          <path d="M12 10v3M9.5 11.5h5" />
+          <path d="M7 4H5v4a7 7 0 0 0 14 0V4h-2" />
+          <circle cx="12" cy="17" r="1.5" />
+        </svg>
+      )
     case 'vehicle':
     case 'car':
     case 'bike':
@@ -339,6 +349,7 @@ function SerialLookup({
   const locationEmbedHref = account
     ? toSafeGoogleMapsEmbedUrl(account.locationUrl, account.propertyAddress)
     : ''
+  const websiteHref = account ? toSafeHttpUrl(account.websiteUrl) : ''
   const contactTelHref = account ? toSafeTelHref(account.contactNumber) : ''
   const emergencyTelHref = account ? toSafeTelHref(account.emergencyNumber) : ''
   const contactMailtoHref = account ? toSafeMailtoHref(account.email) : ''
@@ -652,6 +663,20 @@ function SerialLookup({
                       <span>Emergency call</span>
                     </button>
                   )}
+                  {websiteHref && (
+                    <a
+                      className="owner-action-secondary"
+                      href={websiteHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M3.5 12h17M12 3c2.2 2.5 3.3 5.5 3.3 9S14.2 18.5 12 21c-2.2-2.5-3.3-5.5-3.3-9S9.8 5.5 12 3Z" />
+                      </svg>
+                      <span>Visit website</span>
+                    </a>
+                  )}
                   {!isVehicle && locationHref && (
                     <a
                       className="owner-action-secondary"
@@ -722,6 +747,27 @@ function SerialLookup({
                         </dd>
                       </div>
                     </div>
+
+                    {websiteHref && (
+                      <div className="owner-fact-tile owner-fact-full">
+                        <span className="owner-fact-icon is-address" aria-hidden="true">
+                          {getCategoryIcon(account.category)}
+                        </span>
+                        <div className="owner-fact-copy">
+                          <dt>Official website</dt>
+                          <dd>
+                            <a
+                              className="contact-link"
+                              href={websiteHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Visit website ↗
+                            </a>
+                          </dd>
+                        </div>
+                      </div>
+                    )}
 
                     {isVehicle ? (
                       <div className={getCompactFactTileClass(account.vehicleNumber)}>

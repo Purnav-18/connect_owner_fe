@@ -629,7 +629,7 @@ function BuyPage({ onNavigateHome }) {
                   <span className="buy-price-mrp">{formatInr(PACKET_PRICING.mrpPerPacket)}</span>
                   <span className="buy-price-unit">/ packet</span>
                 </div>
-                <p>For personal vehicle, house, or shop owners (1–9 packets).</p>
+                <p>For personal vehicle, house, shop, or doctor owners (1–9 packets).</p>
               </button>
 
               <button

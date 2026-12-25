@@ -63,6 +63,10 @@ export function buildStructuredShareText(account, shareUrl, locationHref) {
     }
   }
 
+  if (account.category === 'doctor' && account.websiteUrl) {
+    lines.push(`Official Website: ${account.websiteUrl}`)
+  }
+
   if (account.addressLine) {
     lines.push(`Address Line: ${account.addressLine}`)
   }

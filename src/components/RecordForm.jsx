@@ -33,7 +33,7 @@ function getPhoneLiveError(rawValue, required = false) {
   return ''
 }
 
-function validateRecordFields({ details, email, isVehicle }) {
+function validateRecordFields({ details, email, isVehicle, isDoctor }) {
   const errors = {}
   const trimmedEmail = String(email || '').trim()
   if (!trimmedEmail || trimmedEmail.length > 254 || !EMAIL_PATTERN.test(trimmedEmail)) {
@@ -74,6 +74,24 @@ function validateRecordFields({ details, email, isVehicle }) {
       errors.propertyAddress = 'Enter property address.'
     }
   }
+  if (isDoctor) {
+    const websiteUrl = details.websiteUrl.trim()
+    if (!websiteUrl) {
+      errors.websiteUrl = 'Enter the doctor website URL.'
+    } else {
+      try {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(websiteUrl) && !/^https?:\/\//i.test(websiteUrl)) {
+          throw new Error('invalid protocol')
+        }
+        const parsed = new URL(/^https?:\/\//i.test(websiteUrl) ? websiteUrl : `https://${websiteUrl}`)
+        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+          errors.websiteUrl = 'Enter a valid public doctor website URL.'
+        }
+      } catch {
+        errors.websiteUrl = 'Enter a valid doctor website URL.'
+      }
+    }
+  }
   return errors
 }
 
@@ -91,6 +109,7 @@ const initialDetails = {
   taluka: '',
   pincode: '',
   locationUrl: '',
+  websiteUrl: '',
   hideAddress: false,
 }
 
@@ -118,6 +137,7 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
           taluka: initialAccount.taluka || '',
           pincode: initialAccount.pincode || '',
           locationUrl: initialAccount.locationUrl || '',
+          websiteUrl: initialAccount.websiteUrl || '',
           hideAddress: Boolean(initialAccount.hideAddress),
         }
       : initialDetails
@@ -142,6 +162,7 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
   const pincodeAbortRef = useRef(null)
   const talukaAbortRef = useRef(null)
   const isVehicle = ['vehicle', 'car', 'bike'].includes(details.category)
+  const isDoctor = details.category === 'doctor'
   const weekTotalMinutes = getWeekTotalMinutes(weeklySchedule)
   const mondayHasTimes = getDayTotalMinutes(weeklySchedule[0]) > 0
 
@@ -433,7 +454,7 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const validationErrors = validateRecordFields({ details, email, isVehicle })
+    const validationErrors = validateRecordFields({ details, email, isVehicle, isDoctor })
     if (Object.keys(validationErrors).length > 0) {
       setFieldErrors(validationErrors)
       const firstError = Object.values(validationErrors)[0]
@@ -466,6 +487,7 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
         taluka: details.taluka.trim(),
         pincode: details.pincode.trim(),
         locationUrl: details.locationUrl.trim(),
+        websiteUrl: isDoctor ? details.websiteUrl.trim() : '',
         hideAddress: Boolean(details.hideAddress),
         weeklySchedule: !isVehicle && hasAnySchedule(weeklySchedule) ? weeklySchedule : undefined,
       }
@@ -862,6 +884,30 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
                 onChange={updateDetail}
               />
             </div>
+            {isDoctor && (
+              <div className="field field-full">
+                <label htmlFor="doctor-website">Official doctor or clinic website (required)</label>
+                <input
+                  id="doctor-website"
+                  name="websiteUrl"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="url"
+                  maxLength={2000}
+                  placeholder="https://example.com"
+                  className={fieldErrors.websiteUrl ? 'is-invalid' : undefined}
+                  aria-invalid={Boolean(fieldErrors.websiteUrl)}
+                  value={details.websiteUrl}
+                  onChange={updateDetail}
+                  required
+                />
+                {fieldErrors.websiteUrl && (
+                  <span className="field-error" role="alert">
+                    {fieldErrors.websiteUrl}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="field field-full">
               <div className="schedule-editor-header">
                 <div>
