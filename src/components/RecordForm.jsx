@@ -96,7 +96,7 @@ function validateRecordFields({ details, email, isVehicle, isDoctor }) {
 }
 
 const initialDetails = {
-  category: 'vehicle',
+  category: '',
   ownerName: '',
   contactNumber: '',
   emergencyNumber: '',
@@ -122,9 +122,11 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
       ? {
           ...initialDetails,
           category:
-            initialAccount.category === 'car' || initialAccount.category === 'bike'
-              ? 'vehicle'
-              : initialAccount.category || initialDetails.category,
+            isActivation
+              ? ''
+              : initialAccount.category === 'car' || initialAccount.category === 'bike'
+                ? 'vehicle'
+                : initialAccount.category || initialDetails.category,
           ownerName: initialAccount.ownerName || '',
           contactNumber: initialAccount.contactNumber || '',
           emergencyNumber: initialAccount.emergencyNumber || '',
@@ -454,6 +456,13 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (!details.category) {
+      const error = 'Select what this CO ID is for.'
+      setFieldErrors({ category: error })
+      setMessage({ type: 'error', text: error })
+      event.currentTarget.querySelector('#category')?.focus()
+      return
+    }
     const validationErrors = validateRecordFields({ details, email, isVehicle, isDoctor })
     if (Object.keys(validationErrors).length > 0) {
       setFieldErrors(validationErrors)
@@ -517,7 +526,11 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
         {isActivation ? 'Add your details to activate this CO ID' : 'Edit account details'}
       </h2>
 
-      <form className="record-form" noValidate onSubmit={handleSubmit}>
+      <form
+        className={`record-form${details.category ? '' : ' category-unselected'}`}
+        noValidate
+        onSubmit={handleSubmit}
+      >
         {!isActivation && (
           <div className="field field-full">
             <label htmlFor="serial-number">CO ID</label>
@@ -533,21 +546,38 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
           </div>
         )}
 
-        <div className="field">
+        <div className="field category-selector">
           <label htmlFor="category">This CO ID is for</label>
           <select
             id="category"
             name="category"
             value={details.category}
             onChange={updateDetail}
+            className={fieldErrors.category ? 'is-invalid' : undefined}
+            aria-invalid={Boolean(fieldErrors.category)}
+            required
           >
+            <option value="" disabled>
+              Select a record type
+            </option>
             {categories.map((category) => (
               <option key={category.value} value={category.value}>
                 {category.label}
               </option>
             ))}
           </select>
+          {fieldErrors.category && (
+            <span className="field-error" role="alert">
+              {fieldErrors.category}
+            </span>
+          )}
         </div>
+
+        {!details.category && (
+          <p className="field-hint field-full category-hint">
+            Select a record type to see the details needed for this CO ID.
+          </p>
+        )}
 
         <div className="field">
           <label htmlFor="owner-email">Email address</label>
