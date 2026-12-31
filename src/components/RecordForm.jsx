@@ -69,10 +69,6 @@ function validateRecordFields({ details, email, isVehicle, isDoctor }) {
     if (!details.vehicleNumber.trim()) {
       errors.vehicleNumber = 'Enter vehicle registration number.'
     }
-  } else {
-    if (!details.propertyAddress.trim()) {
-      errors.propertyAddress = 'Enter property address.'
-    }
   }
   if (isDoctor) {
     const websiteUrl = details.websiteUrl.trim()
@@ -102,7 +98,6 @@ const initialDetails = {
   emergencyNumber: '',
   vehicleNumber: '',
   propertyNumber: '',
-  propertyAddress: '',
   addressLine: '',
   state: '',
   district: '',
@@ -132,7 +127,6 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
           emergencyNumber: initialAccount.emergencyNumber || '',
           vehicleNumber: initialAccount.vehicleNumber || '',
           propertyNumber: initialAccount.propertyNumber || '',
-          propertyAddress: initialAccount.propertyAddress || '',
           addressLine: initialAccount.addressLine || '',
           state: initialAccount.state || '',
           district: initialAccount.district || '',
@@ -489,7 +483,6 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
         emergencyNumber: details.emergencyNumber.trim(),
         vehicleNumber: details.vehicleNumber.trim(),
         propertyNumber: details.propertyNumber.trim(),
-        propertyAddress: details.propertyAddress.trim(),
         addressLine: details.addressLine.trim(),
         state: details.state.trim(),
         district: details.district.trim(),
@@ -881,25 +874,6 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
           </div>
         ) : (
           <>
-            <div className="field field-full">
-              <label htmlFor="property-address">Property address</label>
-              <textarea
-                id="property-address"
-                name="propertyAddress"
-                rows={3}
-                maxLength={300}
-                className={fieldErrors.propertyAddress ? 'is-invalid' : undefined}
-                aria-invalid={Boolean(fieldErrors.propertyAddress)}
-                value={details.propertyAddress}
-                onChange={updateDetail}
-                required
-              />
-              {fieldErrors.propertyAddress && (
-                <span className="field-error" role="alert">
-                  {fieldErrors.propertyAddress}
-                </span>
-              )}
-            </div>
             <div className="field field-full">
               <label htmlFor="location-url">Google Maps Embed URL or link (optional)</label>
               <input

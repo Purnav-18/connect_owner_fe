@@ -338,7 +338,7 @@ function SerialLookup({
         ? [account.addressLine, regionLocation]
         : [
             account.propertyNumber,
-            account.propertyAddress || account.addressLine,
+            account.addressLine,
             regionLocation,
           ]
       )
@@ -347,7 +347,7 @@ function SerialLookup({
     : ''
   const locationHref = account ? toSafeGoogleMapsOpenUrl(account.locationUrl) : ''
   const locationEmbedHref = account
-    ? toSafeGoogleMapsEmbedUrl(account.locationUrl, account.propertyAddress)
+    ? toSafeGoogleMapsEmbedUrl(account.locationUrl, account.addressLine)
     : ''
   const websiteHref = account ? toSafeHttpUrl(account.websiteUrl) : ''
   const contactTelHref = account ? toSafeTelHref(account.contactNumber) : ''
@@ -555,7 +555,7 @@ function SerialLookup({
                 </div>
                 <div className="admin-view-detail-full">
                   <dt>Address</dt>
-                  <dd>{!isInactive ? account.propertyAddress || '—' : '—'}</dd>
+                  <dd>{!isInactive ? account.addressLine || '—' : '—'}</dd>
                 </div>
                 {!isVehicle && (
                   <div className="admin-view-detail-full">
@@ -792,19 +792,6 @@ function SerialLookup({
                             </div>
                           </div>
                         )}
-
-                        <div className="owner-fact-tile owner-fact-full">
-                          <span className="owner-fact-icon is-address" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" focusable="false">
-                              <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
-                              <circle cx="12" cy="11" r="2.2" />
-                            </svg>
-                          </span>
-                          <div className="owner-fact-copy">
-                            <dt>Property address</dt>
-                            <dd>{account.propertyAddress}</dd>
-                          </div>
-                        </div>
                       </>
                     )}
 

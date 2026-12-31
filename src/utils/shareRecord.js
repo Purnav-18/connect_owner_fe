@@ -51,9 +51,6 @@ export function buildStructuredShareText(account, shareUrl, locationHref) {
     if (account.propertyNumber) {
       lines.push(`Property No: ${account.propertyNumber}`)
     }
-    if (account.propertyAddress) {
-      lines.push(`Address: ${account.propertyAddress}`)
-    }
     if (locationHref) {
       lines.push(`Location: ${locationHref}`)
     }
