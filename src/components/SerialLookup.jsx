@@ -6,6 +6,7 @@ import RecordForm from './RecordForm.jsx'
 import WeeklyScheduleTable from './WeeklyScheduleTable.jsx'
 import { copyTextToClipboard } from '../utils/clipboard.js'
 import {
+  buildUpiAppLinks,
   formatRegionLocation,
   toSafeHttpUrl,
   toSafeGoogleMapsEmbedUrl,
@@ -112,6 +113,7 @@ function SerialLookup({
   const [isEmergencyCallOpen, setIsEmergencyCallOpen] = useState(false)
   const [isLocationOpen, setIsLocationOpen] = useState(false)
   const [isScheduleOpen, setIsScheduleOpen] = useState(false)
+  const [isPayOpen, setIsPayOpen] = useState(false)
   const [copiedField, setCopiedField] = useState('')
   const [shareNotice, setShareNotice] = useState('')
   const preparedStickerRef = useRef(null)
@@ -119,6 +121,7 @@ function SerialLookup({
   const emergencyDialogRef = useRef(null)
   const locationDialogRef = useRef(null)
   const scheduleDialogRef = useRef(null)
+  const payDialogRef = useRef(null)
 
   useEffect(() => () => lookupAbortRef.current?.abort(), [])
 
@@ -163,6 +166,20 @@ function SerialLookup({
       dialog.close()
     }
   }, [isScheduleOpen])
+
+  useEffect(() => {
+    const dialog = payDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (isPayOpen) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [isPayOpen])
 
   useEffect(() => {
     if (!copiedField) {
@@ -373,6 +390,10 @@ function SerialLookup({
     isProperty && account
       ? toSafeUpiHref(account.upiId, account.upiName || account.ownerName)
       : ''
+  const upiAppLinks =
+    isProperty && account
+      ? buildUpiAppLinks(account.upiId, account.upiName || account.ownerName)
+      : []
   const contactTelHref = account ? toSafeTelHref(account.contactNumber) : ''
   const emergencyTelHref = account ? toSafeTelHref(account.emergencyNumber) : ''
   const contactMailtoHref = account ? toSafeMailtoHref(account.email) : ''
@@ -701,7 +722,76 @@ function SerialLookup({
                       </svg>
                     </button>
                   )}
-                  {hasLocationDetails && (
+                  {upiHref && (
+              <dialog
+                ref={payDialogRef}
+                className="owner-info-dialog"
+                aria-labelledby="pay-modal-title"
+                onClose={() => setIsPayOpen(false)}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setIsPayOpen(false)
+                  }
+                }}
+              >
+                <section className="owner-info-modal">
+                  <div className="owner-info-modal-header">
+                    <div className="owner-info-modal-title">
+                      <span className="owner-fact-icon is-address" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6 4h11M6 9h11M6 4h4a4 4 0 0 1 0 8H6l7 8" />
+                        </svg>
+                      </span>
+                      <div>
+                        <h2 id="pay-modal-title">Pay via UPI</h2>
+                        <p>{account.upiName || account.ownerName}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="owner-info-close-btn"
+                      onClick={() => setIsPayOpen(false)}
+                      aria-label="Close payment modal"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="owner-info-modal-body">
+                    <div className="owner-upi-id-box">
+                      <div>
+                        <span>UPI ID</span>
+                        <strong>{account.upiId}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="upi-verify-btn"
+                        onClick={() => handleCopyValue('upi', account.upiId)}
+                      >
+                        {copiedField === 'upi' ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+
+                    <div className="owner-upi-apps-list">
+                      {upiAppLinks.map((app) => (
+                        <a
+                          key={app.id}
+                          className={`owner-action-row is-upi-app is-upi-${app.id}`}
+                          href={app.href}
+                        >
+                          <span className="owner-row-label">{app.label}</span>
+                          <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="m9 6 6 6-6 6" />
+                          </svg>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              </dialog>
+            )}
+
+            {hasLocationDetails && (
                     <button
                       type="button"
                       className="owner-action-row is-location"
@@ -816,9 +906,7 @@ function SerialLookup({
                     <button
                       type="button"
                       className="owner-action-row is-pay"
-                      onClick={() => {
-                        window.location.href = upiHref
-                      }}
+                      onClick={() => setIsPayOpen(true)}
                     >
                       <span className="owner-row-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
@@ -915,6 +1003,75 @@ function SerialLookup({
               </div>
             </aside>
             </div>
+
+            {upiHref && (
+              <dialog
+                ref={payDialogRef}
+                className="owner-info-dialog"
+                aria-labelledby="pay-modal-title"
+                onClose={() => setIsPayOpen(false)}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setIsPayOpen(false)
+                  }
+                }}
+              >
+                <section className="owner-info-modal">
+                  <div className="owner-info-modal-header">
+                    <div className="owner-info-modal-title">
+                      <span className="owner-fact-icon is-address" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6 4h11M6 9h11M6 4h4a4 4 0 0 1 0 8H6l7 8" />
+                        </svg>
+                      </span>
+                      <div>
+                        <h2 id="pay-modal-title">Pay via UPI</h2>
+                        <p>{account.upiName || account.ownerName}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="owner-info-close-btn"
+                      onClick={() => setIsPayOpen(false)}
+                      aria-label="Close payment modal"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="owner-info-modal-body">
+                    <div className="owner-upi-id-box">
+                      <div>
+                        <span>UPI ID</span>
+                        <strong>{account.upiId}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        className="upi-verify-btn"
+                        onClick={() => handleCopyValue('upi', account.upiId)}
+                      >
+                        {copiedField === 'upi' ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+
+                    <div className="owner-upi-apps-list">
+                      {upiAppLinks.map((app) => (
+                        <a
+                          key={app.id}
+                          className={`owner-action-row is-upi-app is-upi-${app.id}`}
+                          href={app.href}
+                        >
+                          <span className="owner-row-label">{app.label}</span>
+                          <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="m9 6 6 6-6 6" />
+                          </svg>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                </section>
+              </dialog>
+            )}
 
             {hasLocationDetails && (
               <dialog

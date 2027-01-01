@@ -543,7 +543,7 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
         locationUrl: details.locationUrl.trim(),
         instagramUrl: isProperty ? details.instagramUrl.trim() : '',
         facebookUrl: isProperty ? details.facebookUrl.trim() : '',
-        whatsappNumber: isProperty ? details.whatsappNumber.trim() : '',
+        whatsappNumber: isProperty ? details.whatsappNumber.replace(/[\s()-]/g, '').trim() : '',
         googleReviewUrl: isProperty ? details.googleReviewUrl.trim() : '',
         upiId: isProperty ? details.upiId.trim() : '',
         upiName: isProperty && details.upiId.trim() ? details.upiName.trim() : '',
@@ -819,10 +819,15 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
                     aria-invalid={Boolean(fieldErrors.whatsappNumber)}
                     value={details.whatsappNumber}
                     onChange={updateDetail}
+                    onBlur={handlePhoneBlur}
                   />
-                  {fieldErrors.whatsappNumber && (
+                  {fieldErrors.whatsappNumber ? (
                     <span className="field-error" role="alert">
                       {fieldErrors.whatsappNumber}
+                    </span>
+                  ) : (
+                    <span className="field-hint">
+                      10-digit numbers auto-add +91 for WhatsApp.
                     </span>
                   )}
                 </div>

@@ -38,11 +38,21 @@ export function toSafeTelHref(rawPhone) {
 
 /**
  * Builds a safe WhatsApp chat link (https://wa.me/<digits>).
+ * Automatically strips leading 0/00 and adds India country code (91) for 10-digit numbers
+ * so WhatsApp can always find the number.
  */
 export function toSafeWhatsAppHref(rawPhone) {
   const raw = typeof rawPhone === 'string' ? rawPhone.trim() : ''
-  const digitsOnly = raw.replace(/\D/g, '')
-  if (digitsOnly.length < 7 || digitsOnly.length > 15) {
+  let digitsOnly = raw.replace(/\D/g, '')
+  if (digitsOnly.startsWith('00')) {
+    digitsOnly = digitsOnly.slice(2)
+  } else if (digitsOnly.length === 11 && digitsOnly.startsWith('0')) {
+    digitsOnly = digitsOnly.slice(1)
+  }
+  if (digitsOnly.length === 10) {
+    digitsOnly = `91${digitsOnly}`
+  }
+  if (digitsOnly.length < 10 || digitsOnly.length > 15) {
     return ''
   }
   return `https://wa.me/${digitsOnly}`
@@ -60,6 +70,55 @@ export function toSafeUpiHref(rawUpiId, rawPayeeName = '') {
   }
   const payeeName = String(rawPayeeName || '').trim().slice(0, 100) || 'Shop'
   return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&cu=INR`
+}
+
+/**
+ * Builds app-specific UPI payment links so users can pick Google Pay, PhonePe,
+ * Paytm, BHIM, or any installed UPI app instead of jumping straight into a
+ * single default app (like WhatsApp Pay).
+ */
+export function buildUpiAppLinks(rawUpiId, rawPayeeName = '') {
+  const upiId = typeof rawUpiId === 'string' ? rawUpiId.trim() : ''
+  if (!UPI_ID_PATTERN.test(upiId)) {
+    return []
+  }
+  const payeeName = String(rawPayeeName || '').trim().slice(0, 100) || 'Shop'
+  const query = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&cu=INR`
+  const isAndroid =
+    typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent || '')
+
+  const makeLink = (scheme, androidPackage) =>
+    isAndroid && androidPackage
+      ? `intent://pay?${query}#Intent;scheme=upi;package=${androidPackage};end`
+      : `${scheme}://pay?${query}`
+
+  return [
+    {
+      id: 'gpay',
+      label: 'Google Pay',
+      href: makeLink('tez', 'com.google.android.apps.nbu.paisa.user'),
+    },
+    {
+      id: 'phonepe',
+      label: 'PhonePe',
+      href: makeLink('phonepe', 'com.phonepe.app'),
+    },
+    {
+      id: 'paytm',
+      label: 'Paytm',
+      href: makeLink('paytmmp', 'net.one97.paytm'),
+    },
+    {
+      id: 'bhim',
+      label: 'BHIM UPI',
+      href: makeLink('bhim', 'in.org.npci.upiapp'),
+    },
+    {
+      id: 'other',
+      label: 'Other UPI App',
+      href: `upi://pay?${query}`,
+    },
+  ]
 }
 
 /**

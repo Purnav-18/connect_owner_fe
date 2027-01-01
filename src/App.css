@@ -12893,3 +12893,69 @@
 .field-hint.is-success {
   color: #15803d;
 }
+
+.owner-upi-id-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #d1fae5;
+  border-radius: 12px;
+  background: #ecfdf5;
+}
+
+.owner-upi-id-box > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.owner-upi-id-box span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #047857;
+}
+
+.owner-upi-id-box strong {
+  color: #064e3b;
+  font-size: 14px;
+  word-break: break-all;
+}
+
+.owner-upi-apps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.owner-action-row.is-upi-app {
+  min-height: 48px;
+  height: 48px;
+}
+
+.owner-action-row.is-upi-gpay {
+  border-color: #dbeafe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.owner-action-row.is-upi-phonepe {
+  border-color: #e9d5ff;
+  background: #faf5ff;
+  color: #6d28d9;
+}
+
+.owner-action-row.is-upi-paytm {
+  border-color: #bae6fd;
+  background: #f0f9ff;
+  color: #0369a1;
+}
+
+.owner-action-row.is-upi-bhim {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+}
