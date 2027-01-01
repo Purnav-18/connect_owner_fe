@@ -37,6 +37,32 @@ export function toSafeTelHref(rawPhone) {
 }
 
 /**
+ * Builds a safe WhatsApp chat link (https://wa.me/<digits>).
+ */
+export function toSafeWhatsAppHref(rawPhone) {
+  const raw = typeof rawPhone === 'string' ? rawPhone.trim() : ''
+  const digitsOnly = raw.replace(/\D/g, '')
+  if (digitsOnly.length < 7 || digitsOnly.length > 15) {
+    return ''
+  }
+  return `https://wa.me/${digitsOnly}`
+}
+
+const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/
+
+/**
+ * Builds a safe UPI deep link (upi://pay?pa=...&pn=...&cu=INR).
+ */
+export function toSafeUpiHref(rawUpiId, rawPayeeName = '') {
+  const upiId = typeof rawUpiId === 'string' ? rawUpiId.trim() : ''
+  if (!UPI_ID_PATTERN.test(upiId)) {
+    return ''
+  }
+  const payeeName = String(rawPayeeName || '').trim().slice(0, 100) || 'Shop'
+  return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&cu=INR`
+}
+
+/**
  * Validates an email address and builds a safe mailto: href.
  */
 export function toSafeMailtoHref(rawEmail, { subject = '', body = '' } = {}) {

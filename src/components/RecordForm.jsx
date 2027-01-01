@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { categories } from '../constants/categories.js'
+import { UPI_ID_PATTERN, verifyUpiIdFormat } from '../utils/upi.js'
 import {
   WEEK_DAYS,
   createEmptyDay,
@@ -88,6 +89,38 @@ function validateRecordFields({ details, email, isVehicle, isDoctor }) {
       }
     }
   }
+  if (['property', 'house', 'shop'].includes(details.category)) {
+    const wa = (details.whatsappNumber || '').trim()
+    if (wa && !/^\+?[0-9]{7,15}$/.test(wa)) {
+      errors.whatsappNumber = 'Enter a valid WhatsApp number (7 to 15 digits, optional +).'
+    }
+    const checkOptionalUrl = (value, field, label) => {
+      const trimmed = (value || '').trim()
+      if (!trimmed) return
+      try {
+        if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+          throw new Error('invalid protocol')
+        }
+        const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
+        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+          errors[field] = `Enter a valid ${label} URL.`
+        }
+      } catch {
+        errors[field] = `Enter a valid ${label} URL.`
+      }
+    }
+    checkOptionalUrl(details.instagramUrl, 'instagramUrl', 'Instagram')
+    checkOptionalUrl(details.facebookUrl, 'facebookUrl', 'Facebook')
+    checkOptionalUrl(details.googleReviewUrl, 'googleReviewUrl', 'Google Review')
+    checkOptionalUrl(details.websiteUrl, 'websiteUrl', 'website')
+    const upi = (details.upiId || '').trim()
+    if (upi && !UPI_ID_PATTERN.test(upi)) {
+      errors.upiId = 'Enter a valid UPI ID (for example, yourupi@okaxis).'
+    }
+    if (upi && !(details.upiName || '').trim()) {
+      errors.upiName = 'Enter the UPI payee / shop name.'
+    }
+  }
   return errors
 }
 
@@ -104,6 +137,12 @@ const initialDetails = {
   taluka: '',
   pincode: '',
   locationUrl: '',
+  instagramUrl: '',
+  facebookUrl: '',
+  whatsappNumber: '',
+  googleReviewUrl: '',
+  upiId: '',
+  upiName: '',
   websiteUrl: '',
   hideAddress: false,
 }
@@ -121,7 +160,9 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
               ? ''
               : initialAccount.category === 'car' || initialAccount.category === 'bike'
                 ? 'vehicle'
-                : initialAccount.category || initialDetails.category,
+                : initialAccount.category === 'house' || initialAccount.category === 'shop'
+                  ? 'property'
+                  : initialAccount.category || initialDetails.category,
           ownerName: initialAccount.ownerName || '',
           contactNumber: initialAccount.contactNumber || '',
           emergencyNumber: initialAccount.emergencyNumber || '',
@@ -133,6 +174,12 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
           taluka: initialAccount.taluka || '',
           pincode: initialAccount.pincode || '',
           locationUrl: initialAccount.locationUrl || '',
+          instagramUrl: initialAccount.instagramUrl || '',
+          facebookUrl: initialAccount.facebookUrl || '',
+          whatsappNumber: initialAccount.whatsappNumber || '',
+          googleReviewUrl: initialAccount.googleReviewUrl || '',
+          upiId: initialAccount.upiId || '',
+          upiName: initialAccount.upiName || '',
           websiteUrl: initialAccount.websiteUrl || '',
           hideAddress: Boolean(initialAccount.hideAddress),
         }
@@ -140,6 +187,9 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
   ))
   const [weeklySchedule, setWeeklySchedule] = useState(() =>
     normalizeWeeklySchedule(initialAccount?.weeklySchedule),
+  )
+  const [showSchedule, setShowSchedule] = useState(() =>
+    hasAnySchedule(initialAccount?.weeklySchedule),
   )
   const [locationCatalog, setLocationCatalog] = useState({
     states: [],
@@ -152,12 +202,14 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
   const [isManualTaluka, setIsManualTaluka] = useState(false)
   const [pincodeStatus, setPincodeStatus] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
+  const [upiStatus, setUpiStatus] = useState(null)
   const [message, setMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const pincodeListId = useId()
   const pincodeAbortRef = useRef(null)
   const talukaAbortRef = useRef(null)
   const isVehicle = ['vehicle', 'car', 'bike'].includes(details.category)
+  const isProperty = ['property', 'house', 'shop'].includes(details.category)
   const isDoctor = details.category === 'doctor'
   const weekTotalMinutes = getWeekTotalMinutes(weeklySchedule)
   const mondayHasTimes = getDayTotalMinutes(weeklySchedule[0]) > 0
@@ -489,9 +541,16 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
         taluka: details.taluka.trim(),
         pincode: details.pincode.trim(),
         locationUrl: details.locationUrl.trim(),
-        websiteUrl: isDoctor ? details.websiteUrl.trim() : '',
+        instagramUrl: isProperty ? details.instagramUrl.trim() : '',
+        facebookUrl: isProperty ? details.facebookUrl.trim() : '',
+        whatsappNumber: isProperty ? details.whatsappNumber.trim() : '',
+        googleReviewUrl: isProperty ? details.googleReviewUrl.trim() : '',
+        upiId: isProperty ? details.upiId.trim() : '',
+        upiName: isProperty && details.upiId.trim() ? details.upiName.trim() : '',
+        websiteUrl: isDoctor || isProperty ? details.websiteUrl.trim() : '',
         hideAddress: Boolean(details.hideAddress),
-        weeklySchedule: !isVehicle && hasAnySchedule(weeklySchedule) ? weeklySchedule : undefined,
+        weeklySchedule:
+          !isVehicle && showSchedule && hasAnySchedule(weeklySchedule) ? weeklySchedule : undefined,
       }
       const result = await activateAccount(initialAccount.serialNumber, accountDetails)
 
@@ -664,6 +723,401 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
             <span className="field-hint is-warning">Call only in emergency</span>
           )}
         </div>
+
+        {isVehicle ? (
+          <div className="field field-full">
+            <label htmlFor="vehicle-number">Vehicle registration number</label>
+            <input
+              id="vehicle-number"
+              name="vehicleNumber"
+              type="text"
+              maxLength={30}
+              placeholder="e.g. MH12AB1234"
+              className={fieldErrors.vehicleNumber ? 'is-invalid' : undefined}
+              aria-invalid={Boolean(fieldErrors.vehicleNumber)}
+              value={details.vehicleNumber}
+              onChange={updateDetail}
+              required
+            />
+            {fieldErrors.vehicleNumber && (
+              <span className="field-error" role="alert">
+                {fieldErrors.vehicleNumber}
+              </span>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="field field-full">
+              <label htmlFor="location-url">Google Maps Embed URL or link (optional)</label>
+              <input
+                id="location-url"
+                name="locationUrl"
+                type="text"
+                inputMode="url"
+                autoComplete="url"
+                maxLength={2000}
+                placeholder='Paste Google Maps "Embed a map" link or <iframe> code'
+                value={details.locationUrl}
+                onChange={updateDetail}
+              />
+            </div>
+            {isProperty && (
+              <>
+                <div className="field">
+                  <label htmlFor="instagram-url">Instagram URL (optional)</label>
+                  <input
+                    id="instagram-url"
+                    name="instagramUrl"
+                    type="text"
+                    inputMode="url"
+                    autoComplete="url"
+                    maxLength={2000}
+                    placeholder="https://instagram.com/yourpage"
+                    className={fieldErrors.instagramUrl ? 'is-invalid' : undefined}
+                    aria-invalid={Boolean(fieldErrors.instagramUrl)}
+                    value={details.instagramUrl}
+                    onChange={updateDetail}
+                  />
+                  {fieldErrors.instagramUrl && (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.instagramUrl}
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="facebook-url">Facebook URL (optional)</label>
+                  <input
+                    id="facebook-url"
+                    name="facebookUrl"
+                    type="text"
+                    inputMode="url"
+                    autoComplete="url"
+                    maxLength={2000}
+                    placeholder="https://facebook.com/yourpage"
+                    className={fieldErrors.facebookUrl ? 'is-invalid' : undefined}
+                    aria-invalid={Boolean(fieldErrors.facebookUrl)}
+                    value={details.facebookUrl}
+                    onChange={updateDetail}
+                  />
+                  {fieldErrors.facebookUrl && (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.facebookUrl}
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="whatsapp-number">WhatsApp number (optional)</label>
+                  <input
+                    id="whatsapp-number"
+                    name="whatsappNumber"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    maxLength={16}
+                    placeholder="+919876543210"
+                    className={fieldErrors.whatsappNumber ? 'is-invalid' : undefined}
+                    aria-invalid={Boolean(fieldErrors.whatsappNumber)}
+                    value={details.whatsappNumber}
+                    onChange={updateDetail}
+                  />
+                  {fieldErrors.whatsappNumber && (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.whatsappNumber}
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="google-review-url">Google Review URL (optional)</label>
+                  <input
+                    id="google-review-url"
+                    name="googleReviewUrl"
+                    type="text"
+                    inputMode="url"
+                    autoComplete="url"
+                    maxLength={2000}
+                    placeholder="https://g.page/r/your-review-link"
+                    className={fieldErrors.googleReviewUrl ? 'is-invalid' : undefined}
+                    aria-invalid={Boolean(fieldErrors.googleReviewUrl)}
+                    value={details.googleReviewUrl}
+                    onChange={updateDetail}
+                  />
+                  {fieldErrors.googleReviewUrl && (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.googleReviewUrl}
+                    </span>
+                  )}
+                </div>
+                <div className="field field-full">
+                  <label htmlFor="property-website">Website URL (optional)</label>
+                  <input
+                    id="property-website"
+                    name="websiteUrl"
+                    type="text"
+                    inputMode="url"
+                    autoComplete="url"
+                    maxLength={2000}
+                    placeholder="https://example.com"
+                    className={fieldErrors.websiteUrl ? 'is-invalid' : undefined}
+                    aria-invalid={Boolean(fieldErrors.websiteUrl)}
+                    value={details.websiteUrl}
+                    onChange={updateDetail}
+                  />
+                  {fieldErrors.websiteUrl && (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.websiteUrl}
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="upi-id">UPI ID (optional)</label>
+                  <div className="upi-verify-row">
+                    <input
+                      id="upi-id"
+                      name="upiId"
+                      type="text"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      maxLength={100}
+                      placeholder="yourupi@okaxis"
+                      className={fieldErrors.upiId ? 'is-invalid' : undefined}
+                      aria-invalid={Boolean(fieldErrors.upiId)}
+                      value={details.upiId}
+                      onChange={(event) => {
+                        updateDetail(event)
+                        setUpiStatus(null)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="upi-verify-btn"
+                      onClick={() => setUpiStatus(verifyUpiIdFormat(details.upiId))}
+                    >
+                      Verify
+                    </button>
+                  </div>
+                  {fieldErrors.upiId ? (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.upiId}
+                    </span>
+                  ) : upiStatus ? (
+                    <span
+                      className={`field-hint is-${upiStatus.status === 'error' ? 'warning' : upiStatus.status}`}
+                      role="status"
+                    >
+                      {upiStatus.message}
+                    </span>
+                  ) : (
+                    <span className="field-hint">
+                      Checks format &amp; known bank handle locally.
+                    </span>
+                  )}
+                </div>
+                <div className="field">
+                  <label htmlFor="upi-name">
+                    UPI Payee / Shop Name{details.upiId.trim() ? ' (required)' : ' (optional)'}
+                  </label>
+                  <input
+                    id="upi-name"
+                    name="upiName"
+                    type="text"
+                    maxLength={100}
+                    placeholder="My Shop"
+                    className={fieldErrors.upiName ? 'is-invalid' : undefined}
+                    aria-invalid={Boolean(fieldErrors.upiName)}
+                    value={details.upiName}
+                    onChange={updateDetail}
+                    required={Boolean(details.upiId.trim())}
+                  />
+                  {fieldErrors.upiName && (
+                    <span className="field-error" role="alert">
+                      {fieldErrors.upiName}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+            {isDoctor && (
+              <div className="field field-full">
+                <label htmlFor="doctor-website">Official doctor or clinic website (required)</label>
+                <input
+                  id="doctor-website"
+                  name="websiteUrl"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="url"
+                  maxLength={2000}
+                  placeholder="https://example.com"
+                  className={fieldErrors.websiteUrl ? 'is-invalid' : undefined}
+                  aria-invalid={Boolean(fieldErrors.websiteUrl)}
+                  value={details.websiteUrl}
+                  onChange={updateDetail}
+                  required
+                />
+                {fieldErrors.websiteUrl && (
+                  <span className="field-error" role="alert">
+                    {fieldErrors.websiteUrl}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="field field-full">
+              <label className="privacy-toggle-card" htmlFor="show-schedule-toggle">
+                <input
+                  id="show-schedule-toggle"
+                  name="showSchedule"
+                  type="checkbox"
+                  checked={showSchedule}
+                  onChange={(event) => setShowSchedule(event.target.checked)}
+                />
+                <span className="privacy-toggle-copy">
+                  <strong>Show weekly opening hours</strong>
+                  <span>
+                    Turn on to add opening hours. Visitors will only see hours if you enable this
+                    and enter times.
+                  </span>
+                </span>
+              </label>
+            </div>
+            {showSchedule && (
+            <div className="field field-full">
+              <div className="schedule-editor-header">
+                <div>
+                  <span className="schedule-editor-title">Weekly opening hours (optional)</span>
+                  <span className="schedule-editor-subtitle">
+                    {weekTotalMinutes > 0
+                      ? `Total open time: ${formatDuration(weekTotalMinutes)} / week`
+                      : 'Add morning and evening times for each day'}
+                  </span>
+                </div>
+                <div className="schedule-editor-actions">
+                  <button
+                    className="schedule-helper-button"
+                    type="button"
+                    onClick={handleCopyMondayToAll}
+                    disabled={!mondayHasTimes}
+                  >
+                    Copy Monday to all
+                  </button>
+                  {hasAnySchedule(weeklySchedule) && (
+                    <button
+                      className="schedule-helper-button danger"
+                      type="button"
+                      onClick={handleClearSchedule}
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="schedule-editor-wrap">
+                <table className="schedule-input-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Day</th>
+                      <th scope="col">Morning (On / Off)</th>
+                      <th scope="col">Evening (On / Off)</th>
+                      <th scope="col">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {WEEK_DAYS.map((dayInfo, index) => {
+                      const entry = weeklySchedule[index]
+                      const dayMinutes = getDayTotalMinutes(entry)
+                      const hasDaySlots = Boolean(
+                        entry.morningOpen ||
+                          entry.morningClose ||
+                          entry.eveningOpen ||
+                          entry.eveningClose,
+                      )
+                      return (
+                        <tr key={dayInfo.key}>
+                          <td className="schedule-day-cell">{dayInfo.shortLabel}</td>
+                          <td>
+                            <div className="schedule-time-pair">
+                              <input
+                                type="time"
+                                aria-label={`${dayInfo.label} morning open time`}
+                                value={entry.morningOpen}
+                                onChange={(event) =>
+                                  updateScheduleSlot(
+                                    dayInfo.key,
+                                    'morningOpen',
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                              <span aria-hidden="true">–</span>
+                              <input
+                                type="time"
+                                aria-label={`${dayInfo.label} morning close time`}
+                                value={entry.morningClose}
+                                onChange={(event) =>
+                                  updateScheduleSlot(
+                                    dayInfo.key,
+                                    'morningClose',
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </div>
+                          </td>
+                          <td>
+                            <div className="schedule-time-pair">
+                              <input
+                                type="time"
+                                aria-label={`${dayInfo.label} evening open time`}
+                                value={entry.eveningOpen}
+                                onChange={(event) =>
+                                  updateScheduleSlot(
+                                    dayInfo.key,
+                                    'eveningOpen',
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                              <span aria-hidden="true">–</span>
+                              <input
+                                type="time"
+                                aria-label={`${dayInfo.label} evening close time`}
+                                value={entry.eveningClose}
+                                onChange={(event) =>
+                                  updateScheduleSlot(
+                                    dayInfo.key,
+                                    'eveningClose',
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </div>
+                          </td>
+                          <td className="schedule-total-cell">
+                            <span
+                              className={`schedule-duration ${dayMinutes === 0 ? 'closed' : ''}`}
+                            >
+                              {formatDuration(dayMinutes, 'Closed')}
+                            </span>
+                            {hasDaySlots && (
+                              <button
+                                className="schedule-clear-day"
+                                type="button"
+                                onClick={() => handleClearDay(dayInfo.key)}
+                                aria-label={`Clear ${dayInfo.label} hours`}
+                                title={`Clear ${dayInfo.label}`}
+                              >
+                                ×
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            )}
+          </>
+        )}
 
         <div className="field">
           <label htmlFor="location-pincode">PIN code</label>
@@ -850,206 +1304,6 @@ function RecordForm({ initialAccount, mode = 'edit', onSaved }) {
             </span>
           </label>
         </div>
-
-        {isVehicle ? (
-          <div className="field field-full">
-            <label htmlFor="vehicle-number">Vehicle registration number</label>
-            <input
-              id="vehicle-number"
-              name="vehicleNumber"
-              type="text"
-              maxLength={30}
-              placeholder="e.g. MH12AB1234"
-              className={fieldErrors.vehicleNumber ? 'is-invalid' : undefined}
-              aria-invalid={Boolean(fieldErrors.vehicleNumber)}
-              value={details.vehicleNumber}
-              onChange={updateDetail}
-              required
-            />
-            {fieldErrors.vehicleNumber && (
-              <span className="field-error" role="alert">
-                {fieldErrors.vehicleNumber}
-              </span>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="field field-full">
-              <label htmlFor="location-url">Google Maps Embed URL or link (optional)</label>
-              <input
-                id="location-url"
-                name="locationUrl"
-                type="text"
-                inputMode="url"
-                autoComplete="url"
-                maxLength={2000}
-                placeholder='Paste Google Maps "Embed a map" link or <iframe> code'
-                value={details.locationUrl}
-                onChange={updateDetail}
-              />
-            </div>
-            {isDoctor && (
-              <div className="field field-full">
-                <label htmlFor="doctor-website">Official doctor or clinic website (required)</label>
-                <input
-                  id="doctor-website"
-                  name="websiteUrl"
-                  type="url"
-                  inputMode="url"
-                  autoComplete="url"
-                  maxLength={2000}
-                  placeholder="https://example.com"
-                  className={fieldErrors.websiteUrl ? 'is-invalid' : undefined}
-                  aria-invalid={Boolean(fieldErrors.websiteUrl)}
-                  value={details.websiteUrl}
-                  onChange={updateDetail}
-                  required
-                />
-                {fieldErrors.websiteUrl && (
-                  <span className="field-error" role="alert">
-                    {fieldErrors.websiteUrl}
-                  </span>
-                )}
-              </div>
-            )}
-            <div className="field field-full">
-              <div className="schedule-editor-header">
-                <div>
-                  <span className="schedule-editor-title">Weekly opening hours (optional)</span>
-                  <span className="schedule-editor-subtitle">
-                    {weekTotalMinutes > 0
-                      ? `Total open time: ${formatDuration(weekTotalMinutes)} / week`
-                      : 'Add morning and evening times for each day'}
-                  </span>
-                </div>
-                <div className="schedule-editor-actions">
-                  <button
-                    className="schedule-helper-button"
-                    type="button"
-                    onClick={handleCopyMondayToAll}
-                    disabled={!mondayHasTimes}
-                  >
-                    Copy Monday to all
-                  </button>
-                  {hasAnySchedule(weeklySchedule) && (
-                    <button
-                      className="schedule-helper-button danger"
-                      type="button"
-                      onClick={handleClearSchedule}
-                    >
-                      Clear all
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="schedule-editor-wrap">
-                <table className="schedule-input-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Day</th>
-                      <th scope="col">Morning (On / Off)</th>
-                      <th scope="col">Evening (On / Off)</th>
-                      <th scope="col">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {WEEK_DAYS.map((dayInfo, index) => {
-                      const entry = weeklySchedule[index]
-                      const dayMinutes = getDayTotalMinutes(entry)
-                      const hasDaySlots = Boolean(
-                        entry.morningOpen ||
-                          entry.morningClose ||
-                          entry.eveningOpen ||
-                          entry.eveningClose,
-                      )
-                      return (
-                        <tr key={dayInfo.key}>
-                          <td className="schedule-day-cell">{dayInfo.shortLabel}</td>
-                          <td>
-                            <div className="schedule-time-pair">
-                              <input
-                                type="time"
-                                aria-label={`${dayInfo.label} morning open time`}
-                                value={entry.morningOpen}
-                                onChange={(event) =>
-                                  updateScheduleSlot(
-                                    dayInfo.key,
-                                    'morningOpen',
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                              <span aria-hidden="true">–</span>
-                              <input
-                                type="time"
-                                aria-label={`${dayInfo.label} morning close time`}
-                                value={entry.morningClose}
-                                onChange={(event) =>
-                                  updateScheduleSlot(
-                                    dayInfo.key,
-                                    'morningClose',
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                            </div>
-                          </td>
-                          <td>
-                            <div className="schedule-time-pair">
-                              <input
-                                type="time"
-                                aria-label={`${dayInfo.label} evening open time`}
-                                value={entry.eveningOpen}
-                                onChange={(event) =>
-                                  updateScheduleSlot(
-                                    dayInfo.key,
-                                    'eveningOpen',
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                              <span aria-hidden="true">–</span>
-                              <input
-                                type="time"
-                                aria-label={`${dayInfo.label} evening close time`}
-                                value={entry.eveningClose}
-                                onChange={(event) =>
-                                  updateScheduleSlot(
-                                    dayInfo.key,
-                                    'eveningClose',
-                                    event.target.value,
-                                  )
-                                }
-                              />
-                            </div>
-                          </td>
-                          <td className="schedule-total-cell">
-                            <span
-                              className={`schedule-duration ${dayMinutes === 0 ? 'closed' : ''}`}
-                            >
-                              {formatDuration(dayMinutes, 'Closed')}
-                            </span>
-                            {hasDaySlots && (
-                              <button
-                                className="schedule-clear-day"
-                                type="button"
-                                onClick={() => handleClearDay(dayInfo.key)}
-                                aria-label={`Clear ${dayInfo.label} hours`}
-                                title={`Clear ${dayInfo.label}`}
-                              >
-                                ×
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </>
-        )}
 
         <button type="submit" disabled={isSubmitting}>
           {isSubmitting

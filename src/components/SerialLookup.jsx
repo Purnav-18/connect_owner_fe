@@ -12,6 +12,8 @@ import {
   toSafeGoogleMapsOpenUrl,
   toSafeMailtoHref,
   toSafeTelHref,
+  toSafeUpiHref,
+  toSafeWhatsAppHref,
 } from '../utils/sanitize.js'
 import { getSerialUrl } from '../utils/serialRoutes.js'
 import { buildStructuredShareText } from '../utils/shareRecord.js'
@@ -19,17 +21,6 @@ import { createStickerPngBlob } from '../utils/stickerPng.js'
 import { findAccount } from '../services/accountApi.js'
 
 const QrScannerModal = lazy(() => import('./QrScannerModal.jsx'))
-
-function getCompactFactTileClass(value) {
-  const length = String(value || '').trim().length
-  if (length >= 15) {
-    return 'owner-fact-tile is-compact-value is-dense-lg'
-  }
-  if (length >= 11) {
-    return 'owner-fact-tile is-compact-value is-dense-md'
-  }
-  return 'owner-fact-tile is-compact-value'
-}
 
 function formatCreatedAt(value) {
   const date = new Date(value)
@@ -119,11 +110,15 @@ function SerialLookup({
   const [isLoading, setIsLoading] = useState(Boolean(initialSerialNumber && !initialAccount))
   const [isScannerOpen, setIsScannerOpen] = useState(false)
   const [isEmergencyCallOpen, setIsEmergencyCallOpen] = useState(false)
+  const [isLocationOpen, setIsLocationOpen] = useState(false)
+  const [isScheduleOpen, setIsScheduleOpen] = useState(false)
   const [copiedField, setCopiedField] = useState('')
   const [shareNotice, setShareNotice] = useState('')
   const preparedStickerRef = useRef(null)
   const lookupAbortRef = useRef(null)
   const emergencyDialogRef = useRef(null)
+  const locationDialogRef = useRef(null)
+  const scheduleDialogRef = useRef(null)
 
   useEffect(() => () => lookupAbortRef.current?.abort(), [])
 
@@ -140,6 +135,34 @@ function SerialLookup({
       dialog.close()
     }
   }, [isEmergencyCallOpen])
+
+  useEffect(() => {
+    const dialog = locationDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (isLocationOpen) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [isLocationOpen])
+
+  useEffect(() => {
+    const dialog = scheduleDialogRef.current
+    if (!dialog) {
+      return
+    }
+    if (isScheduleOpen) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [isScheduleOpen])
 
   useEffect(() => {
     if (!copiedField) {
@@ -332,27 +355,31 @@ function SerialLookup({
   }
 
   const isVehicle = account && ['vehicle', 'car', 'bike'].includes(account.category)
+  const isProperty = account && ['property', 'house', 'shop'].includes(account.category)
   const regionLocation = formatRegionLocation(account)
   const heroSubtitle = account
-    ? (isVehicle
-        ? [account.addressLine, regionLocation]
-        : [
-            account.propertyNumber,
-            account.addressLine,
-            regionLocation,
-          ]
-      )
-        .filter(Boolean)
-        .join(' · ')
+    ? (isVehicle ? account.vehicleNumber : account.propertyNumber) || ''
     : ''
   const locationHref = account ? toSafeGoogleMapsOpenUrl(account.locationUrl) : ''
   const locationEmbedHref = account
     ? toSafeGoogleMapsEmbedUrl(account.locationUrl, account.addressLine)
     : ''
   const websiteHref = account ? toSafeHttpUrl(account.websiteUrl) : ''
+  const instagramHref = isProperty && account ? toSafeHttpUrl(account.instagramUrl) : ''
+  const facebookHref = isProperty && account ? toSafeHttpUrl(account.facebookUrl) : ''
+  const whatsappHref = isProperty && account ? toSafeWhatsAppHref(account.whatsappNumber) : ''
+  const googleReviewHref = isProperty && account ? toSafeHttpUrl(account.googleReviewUrl) : ''
+  const upiHref =
+    isProperty && account
+      ? toSafeUpiHref(account.upiId, account.upiName || account.ownerName)
+      : ''
   const contactTelHref = account ? toSafeTelHref(account.contactNumber) : ''
   const emergencyTelHref = account ? toSafeTelHref(account.emergencyNumber) : ''
   const contactMailtoHref = account ? toSafeMailtoHref(account.email) : ''
+  const hasLocationDetails = Boolean(
+    account && (account.hideAddress || account.addressLine || regionLocation || (!isVehicle && locationHref)),
+  )
+  const hasScheduleDetails = Boolean(account && !isVehicle && hasAnySchedule(account.weeklySchedule))
   const isInactive = account?.status === 'inactive'
   const ownerInitials = account?.ownerName
     ?.split(/\s+/)
@@ -592,8 +619,9 @@ function SerialLookup({
             </div>
           </article>
         ) : (
-          <article className="owner-details-page" aria-live="polite">
-            <section className="owner-hero-card" aria-labelledby="owner-record-title">
+          <article className="owner-details-page owner-details-page-simple" aria-live="polite">
+            <div className="owner-simple-layout">
+              <section className="owner-hero-card owner-simple-hero-card" aria-labelledby="owner-record-title">
               <div className="owner-hero-strip">
                 <div className="owner-hero-badges">
                   <span className="owner-hero-verified">
@@ -642,67 +670,207 @@ function SerialLookup({
                   </div>
                 </div>
 
-                <div className="owner-quick-actions">
+                <div className="owner-quick-actions owner-quick-actions-simple">
                   {contactTelHref && (
-                    <a className="owner-action-primary" href={contactTelHref}>
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                    <a className="owner-action-row is-call" href={contactTelHref}>
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Call</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
                       </svg>
-                      <span>Call owner</span>
                     </a>
                   )}
                   {emergencyTelHref && (
                     <button
                       type="button"
-                      className="owner-action-emergency"
+                      className="owner-action-row is-emergency"
                       onClick={() => setIsEmergencyCallOpen(true)}
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Emergency Call</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
                       </svg>
-                      <span>Emergency call</span>
+                    </button>
+                  )}
+                  {hasLocationDetails && (
+                    <button
+                      type="button"
+                      className="owner-action-row is-location"
+                      onClick={() => setIsLocationOpen(true)}
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
+                          <circle cx="12" cy="11" r="2.2" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Location</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </button>
+                  )}
+                  {hasScheduleDetails && (
+                    <button
+                      type="button"
+                      className="owner-action-row is-hours"
+                      onClick={() => setIsScheduleOpen(true)}
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Opening Hours</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </button>
+                  )}
+                  {whatsappHref && (
+                    <a
+                      className="owner-action-row is-whatsapp"
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 20.5 11.8Z" />
+                          <path d="M9.4 8.9c.2-.4.5-.4.7-.4h.6c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.1-.1.3 0 .5a6.6 6.6 0 0 0 2.5 2.1c.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.5.7c.3.1.4.3.4.5s-.1.9-.5 1.3c-.4.4-1.2.6-1.9.4-1-.3-2.3-.9-3.6-2.1a10.4 10.4 0 0 1-2.2-3.2c-.3-.7-.2-1.5.3-2.2Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">WhatsApp</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </a>
+                  )}
+                  {instagramHref && (
+                    <a
+                      className="owner-action-row is-instagram"
+                      href={instagramHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <rect x="3" y="3" width="18" height="18" rx="5" />
+                          <circle cx="12" cy="12" r="4" />
+                          <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Instagram</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </a>
+                  )}
+                  {facebookHref && (
+                    <a
+                      className="owner-action-row is-facebook"
+                      href={facebookHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M14 9h3V5h-3a4 4 0 0 0-4 4v3H7v4h3v5h4v-5h3l1-4h-4V9Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Facebook</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </a>
+                  )}
+                  {googleReviewHref && (
+                    <a
+                      className="owner-action-row is-review"
+                      href={googleReviewHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 16.9 6.6 19.8l1-6.1-4.4-4.3 6.1-.9L12 3Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Google Review</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </a>
+                  )}
+                  {upiHref && (
+                    <button
+                      type="button"
+                      className="owner-action-row is-pay"
+                      onClick={() => {
+                        window.location.href = upiHref
+                      }}
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6 4h11M6 9h11M6 4h4a4 4 0 0 1 0 8H6l7 8" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">
+                        Pay Now{account.upiName ? ` · ${account.upiName}` : ''}
+                      </span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
                     </button>
                   )}
                   {websiteHref && (
                     <a
-                      className="owner-action-secondary"
+                      className="owner-action-row is-website"
                       href={websiteHref}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M3.5 12h17M12 3c2.2 2.5 3.3 5.5 3.3 9S14.2 18.5 12 21c-2.2-2.5-3.3-5.5-3.3-9S9.8 5.5 12 3Z" />
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M3.5 12h17M12 3c2.2 2.5 3.3 5.5 3.3 9S14.2 18.5 12 21c-2.2-2.5-3.3-5.5-3.3-9S9.8 5.5 12 3Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Website</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
                       </svg>
-                      <span>Visit website</span>
-                    </a>
-                  )}
-                  {!isVehicle && locationHref && (
-                    <a
-                      className="owner-action-secondary"
-                      href={locationHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
-                        <circle cx="12" cy="11" r="2.2" />
-                      </svg>
-                      <span>Directions</span>
                     </a>
                   )}
                   <button
-                    className="owner-action-secondary"
+                    className="owner-action-row is-share"
                     type="button"
                     onClick={handleDirectShare}
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                      <circle cx="18" cy="5" r="3" />
-                      <circle cx="6" cy="12" r="3" />
-                      <circle cx="18" cy="19" r="3" />
-                      <path d="M8.6 13.5 15.4 17.5M15.4 6.5 8.6 10.5" />
+                    <span className="owner-row-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" focusable="false">
+                        <circle cx="18" cy="5" r="3" />
+                        <circle cx="6" cy="12" r="3" />
+                        <circle cx="18" cy="19" r="3" />
+                        <path d="M8.6 13.5 15.4 17.5M15.4 6.5 8.6 10.5" />
+                      </svg>
+                    </span>
+                    <span className="owner-row-label">
+                      {copiedField === 'share' ? 'Copied!' : 'Share'}
+                    </span>
+                    <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="m9 6 6 6-6 6" />
                     </svg>
-                    <span>{copiedField === 'share' ? 'Copied details' : 'Share'}</span>
                   </button>
                 </div>
               </div>
@@ -713,121 +881,78 @@ function SerialLookup({
               )}
             </section>
 
-            <div className="owner-details-grid">
-              <div className="owner-details-main">
-                <section
-                  className="owner-record-details"
-                  id="owner-record-details"
-                  aria-label="Contact and asset details"
-                >
-                  <div className="owner-panel-header">
-                    <div>
-                      <h2>Contact &amp; asset details</h2>
-                      <p>Direct details provided by the verified sticker owner.</p>
-                    </div>
+            <aside className="owner-simple-sticker-wrap">
+              <div className="owner-sticker-section">
+                <div className="sticker-section-header">
+                  <div>
+                    <h2>QR sticker</h2>
                   </div>
+                  <button
+                    className="owner-action-secondary"
+                    type="button"
+                    onClick={() => window.print()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                      <rect x="6" y="14" width="12" height="7" />
+                    </svg>
+                    <span>Print</span>
+                  </button>
+                </div>
+                <div className="owner-sticker-stage">
+                  <ConnectSticker
+                    serialNumber={account.serialNumber}
+                    contactNumber={account.contactNumber}
+                    isInactive={isInactive}
+                  />
+                </div>
+                <p className="owner-sticker-footnote">
+                  Scan to open this page or print a copy.
+                </p>
+                <p className="owner-sticker-footnote">
+                  Works on any phone camera—no app download required.
+                </p>
+              </div>
+            </aside>
+            </div>
 
-                  <dl className="owner-facts-modern">
-                    <div className={getCompactFactTileClass(account.contactNumber)}>
-                      <span className="owner-fact-icon is-phone" aria-hidden="true">
+            {hasLocationDetails && (
+              <dialog
+                ref={locationDialogRef}
+                className="owner-info-dialog"
+                aria-labelledby="location-modal-title"
+                onClose={() => setIsLocationOpen(false)}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setIsLocationOpen(false)
+                  }
+                }}
+              >
+                <section className="owner-info-modal">
+                  <div className="owner-info-modal-header">
+                    <div className="owner-info-modal-title">
+                      <span className="owner-fact-icon is-address" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
-                          <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                          <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
+                          <circle cx="12" cy="11" r="2.2" />
                         </svg>
                       </span>
-                      <div className="owner-fact-copy">
-                        <dt>Contact number</dt>
-                        <dd>
-                          {contactTelHref ? (
-                            <a className="contact-link" href={contactTelHref}>
-                              {account.contactNumber}
-                            </a>
-                          ) : (
-                            <span>{account.contactNumber}</span>
-                          )}
-                        </dd>
+                      <div>
+                        <h2 id="location-modal-title">Address &amp; Location</h2>
+                        <p>{account.ownerName}</p>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      className="owner-info-close-btn"
+                      onClick={() => setIsLocationOpen(false)}
+                      aria-label="Close location modal"
+                    >
+                      ×
+                    </button>
+                  </div>
 
-                    {websiteHref && (
-                      <div className="owner-fact-tile owner-fact-full">
-                        <span className="owner-fact-icon is-address" aria-hidden="true">
-                          {getCategoryIcon(account.category)}
-                        </span>
-                        <div className="owner-fact-copy">
-                          <dt>Official website</dt>
-                          <dd>
-                            <a
-                              className="contact-link"
-                              href={websiteHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Visit website ↗
-                            </a>
-                          </dd>
-                        </div>
-                      </div>
-                    )}
-
-                    {isVehicle ? (
-                      <div className={getCompactFactTileClass(account.vehicleNumber)}>
-                        <span className="owner-fact-icon is-asset" aria-hidden="true">
-                          {getCategoryIcon(account.category)}
-                        </span>
-                        <div className="owner-fact-copy">
-                          <dt>Vehicle number</dt>
-                          <dd>{account.vehicleNumber}</dd>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        {account.propertyNumber && (
-                          <div className={getCompactFactTileClass(account.propertyNumber)}>
-                            <span className="owner-fact-icon is-asset" aria-hidden="true">
-                              {getCategoryIcon(account.category)}
-                            </span>
-                            <div className="owner-fact-copy">
-                              <dt>Property number</dt>
-                              <dd>{account.propertyNumber}</dd>
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {account.emergencyNumber && (
-                      <div className="owner-fact-tile owner-fact-full owner-fact-emergency">
-                        <span className="owner-fact-icon is-emergency" aria-hidden="true">
-                          <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M12 9v4M12 17h.01" />
-                            <path d="M10.3 3.9 2.6 17.1a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-                          </svg>
-                        </span>
-                        <div className="owner-fact-copy">
-                          <dt>Emergency contact</dt>
-                          <dd className="owner-emergency-row">
-                            {emergencyTelHref ? (
-                              <a
-                                className="contact-link is-emergency-link"
-                                href={emergencyTelHref}
-                                onClick={(event) => {
-                                  event.preventDefault()
-                                  setIsEmergencyCallOpen(true)
-                                }}
-                              >
-                                {account.emergencyNumber}
-                              </a>
-                            ) : (
-                              <span>{account.emergencyNumber}</span>
-                            )}
-                            <span className="owner-emergency-badge">
-                              Call only in emergency
-                            </span>
-                          </dd>
-                        </div>
-                      </div>
-                    )}
-
+                  <div className="owner-info-modal-body">
                     {account.hideAddress ? (
                       <div className="owner-fact-tile owner-fact-full owner-fact-private">
                         <span className="owner-fact-icon is-private" aria-hidden="true">
@@ -837,120 +962,93 @@ function SerialLookup({
                           </svg>
                         </span>
                         <div className="owner-fact-copy">
-                          <dt>Address &amp; Location</dt>
-                          <dd>Hidden by owner for privacy</dd>
+                          <dt>Privacy enabled</dt>
+                          <dd>Address hidden by owner for privacy.</dd>
                         </div>
                       </div>
                     ) : (
                       (account.addressLine || regionLocation) && (
-                        <div className="owner-fact-tile owner-fact-full">
-                          <span className="owner-fact-icon is-address" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" focusable="false">
-                              <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
-                              <circle cx="12" cy="11" r="2.2" />
-                            </svg>
-                          </span>
-                          <div className="owner-fact-copy">
-                            <dt>
-                              {account.addressLine && regionLocation
-                                ? 'Address & Location'
-                                : account.addressLine
-                                  ? 'Address line'
-                                  : 'Area / District / State & PIN'}
-                            </dt>
-                            {account.addressLine && <dd>{account.addressLine}</dd>}
-                            {regionLocation && <dd>{regionLocation}</dd>}
-                          </div>
+                        <div className="owner-location-address-box">
+                          {account.addressLine && <p className="owner-location-line">{account.addressLine}</p>}
+                          {regionLocation && <p className="owner-location-region">{regionLocation}</p>}
                         </div>
                       )
                     )}
 
                     {!isVehicle && locationHref && (
-                      <div className="owner-fact-tile owner-fact-full">
-                        <span className="owner-fact-icon is-map" aria-hidden="true">
-                          <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20V6.5Z" />
-                            <path d="M9 4v13.5M15 6.5V20" />
-                          </svg>
-                        </span>
-                        <div className="owner-fact-copy">
-                          <div className="owner-map-header-row">
-                            <dt>Location map</dt>
-                            <a
-                              className="contact-link owner-map-open-link"
-                              href={locationHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={locationHref}
-                            >
-                              Open in Google Maps ↗
-                            </a>
+                      <div className="owner-location-map-block">
+                        {isLocationOpen && locationEmbedHref && (
+                          <div className="owner-mini-map-wrap">
+                            <iframe
+                              className="owner-mini-map-frame"
+                              src={locationEmbedHref}
+                              title={`Map location for ${account.ownerName || 'owner'}`}
+                              loading="lazy"
+                              referrerPolicy="no-referrer-when-downgrade"
+                              allowFullScreen
+                            />
                           </div>
-                          {locationEmbedHref && (
-                            <dd className="owner-mini-map-dd">
-                              <div className="owner-mini-map-wrap">
-                                <iframe
-                                  className="owner-mini-map-frame"
-                                  src={locationEmbedHref}
-                                  title={`Map location for ${account.ownerName || 'owner'}`}
-                                  loading="lazy"
-                                  referrerPolicy="no-referrer-when-downgrade"
-                                  allowFullScreen
-                                />
-                                <a
-                                  className="owner-mini-map-visit-pill"
-                                  href={locationHref}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  Visit Google Maps ↗
-                                </a>
-                              </div>
-                            </dd>
-                          )}
-                        </div>
+                        )}
+                        <a
+                          className="owner-action-primary owner-modal-map-btn"
+                          href={locationHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                            <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10Z" />
+                            <circle cx="12" cy="11" r="2.2" />
+                          </svg>
+                          <span>Open in Google Maps</span>
+                        </a>
                       </div>
                     )}
-                  </dl>
+                  </div>
                 </section>
+              </dialog>
+            )}
 
-                {!isVehicle && hasAnySchedule(account.weeklySchedule) && (
-                  <WeeklyScheduleTable schedule={account.weeklySchedule} compact />
-                )}
-              </div>
-
-              <aside className="owner-details-side">
-                <div className="owner-sticker-section">
-                  <div className="sticker-section-header">
-                    <div>
-                      <h2>QR sticker</h2>
-                      <p>Scan to open this page or print a copy.</p>
+            {hasScheduleDetails && (
+              <dialog
+                ref={scheduleDialogRef}
+                className="owner-info-dialog"
+                aria-labelledby="schedule-modal-title"
+                onClose={() => setIsScheduleOpen(false)}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setIsScheduleOpen(false)
+                  }
+                }}
+              >
+                <section className="owner-info-modal">
+                  <div className="owner-info-modal-header">
+                    <div className="owner-info-modal-title">
+                      <span className="owner-fact-icon is-asset" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                      </span>
+                      <div>
+                        <h2 id="schedule-modal-title">Opening Hours</h2>
+                        <p>{account.ownerName}</p>
+                      </div>
                     </div>
                     <button
-                      className="owner-action-secondary"
                       type="button"
-                      onClick={() => window.print()}
+                      className="owner-info-close-btn"
+                      onClick={() => setIsScheduleOpen(false)}
+                      aria-label="Close hours modal"
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                        <rect x="6" y="14" width="12" height="7" />
-                      </svg>
-                      <span>Print</span>
+                      ×
                     </button>
                   </div>
-                  <div className="owner-sticker-stage">
-                    <ConnectSticker
-                      serialNumber={account.serialNumber}
-                      contactNumber={account.contactNumber}
-                      isInactive={isInactive}
-                    />
+                  <div className="owner-info-modal-body">
+                    <WeeklyScheduleTable schedule={account.weeklySchedule} compact />
                   </div>
-                  <p className="owner-sticker-footnote">
-                    Works on any phone camera—no app download required.
-                  </p>
-                </div>
-              </aside>
-            </div>
+                </section>
+              </dialog>
+            )}
 
             {emergencyTelHref && (
               <dialog
