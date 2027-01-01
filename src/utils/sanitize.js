@@ -87,16 +87,16 @@ export function buildUpiAppLinks(rawUpiId, rawPayeeName = '') {
   const isAndroid =
     typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent || '')
 
-  const makeLink = (scheme, androidPackage) =>
+  const makeLink = (scheme, androidPackage, iosPath = 'pay') =>
     isAndroid && androidPackage
       ? `intent://pay?${query}#Intent;scheme=upi;package=${androidPackage};end`
-      : `${scheme}://pay?${query}`
+      : `${scheme}://${iosPath}?${query}`
 
   return [
     {
       id: 'gpay',
       label: 'Google Pay',
-      href: makeLink('tez', 'com.google.android.apps.nbu.paisa.user'),
+      href: makeLink('tez', 'com.google.android.apps.nbu.paisa.user', 'upi/pay'),
     },
     {
       id: 'phonepe',

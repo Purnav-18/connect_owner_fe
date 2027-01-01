@@ -692,6 +692,7 @@ function SerialLookup({
                 </div>
 
                 <div className="owner-quick-actions owner-quick-actions-simple">
+                  {/* 1. Primary Contact */}
                   {contactTelHref && (
                     <a className="owner-action-row is-call" href={contactTelHref}>
                       <span className="owner-row-icon" aria-hidden="true">
@@ -705,93 +706,28 @@ function SerialLookup({
                       </svg>
                     </a>
                   )}
-                  {emergencyTelHref && (
-                    <button
-                      type="button"
-                      className="owner-action-row is-emergency"
-                      onClick={() => setIsEmergencyCallOpen(true)}
+                  {whatsappHref && (
+                    <a
+                      className="owner-action-row is-whatsapp"
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
                       <span className="owner-row-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
-                          <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                          <path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 20.5 11.8Z" />
+                          <path d="M9.4 8.9c.2-.4.5-.4.7-.4h.6c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.1-.1.3 0 .5a6.6 6.6 0 0 0 2.5 2.1c.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.5.7c.3.1.4.3.4.5s-.1.9-.5 1.3c-.4.4-1.2.6-1.9.4-1-.3-2.3-.9-3.6-2.1a10.4 10.4 0 0 1-2.2-3.2c-.3-.7-.2-1.5.3-2.2Z" />
                         </svg>
                       </span>
-                      <span className="owner-row-label">Emergency Call</span>
+                      <span className="owner-row-label">WhatsApp</span>
                       <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="m9 6 6 6-6 6" />
                       </svg>
-                    </button>
+                    </a>
                   )}
-                  {upiHref && (
-              <dialog
-                ref={payDialogRef}
-                className="owner-info-dialog"
-                aria-labelledby="pay-modal-title"
-                onClose={() => setIsPayOpen(false)}
-                onClick={(event) => {
-                  if (event.target === event.currentTarget) {
-                    setIsPayOpen(false)
-                  }
-                }}
-              >
-                <section className="owner-info-modal">
-                  <div className="owner-info-modal-header">
-                    <div className="owner-info-modal-title">
-                      <span className="owner-fact-icon is-address" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                          <path d="M6 4h11M6 9h11M6 4h4a4 4 0 0 1 0 8H6l7 8" />
-                        </svg>
-                      </span>
-                      <div>
-                        <h2 id="pay-modal-title">Pay via UPI</h2>
-                        <p>{account.upiName || account.ownerName}</p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="owner-info-close-btn"
-                      onClick={() => setIsPayOpen(false)}
-                      aria-label="Close payment modal"
-                    >
-                      ×
-                    </button>
-                  </div>
 
-                  <div className="owner-info-modal-body">
-                    <div className="owner-upi-id-box">
-                      <div>
-                        <span>UPI ID</span>
-                        <strong>{account.upiId}</strong>
-                      </div>
-                      <button
-                        type="button"
-                        className="upi-verify-btn"
-                        onClick={() => handleCopyValue('upi', account.upiId)}
-                      >
-                        {copiedField === 'upi' ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-
-                    <div className="owner-upi-apps-list">
-                      {upiAppLinks.map((app) => (
-                        <a
-                          key={app.id}
-                          className={`owner-action-row is-upi-app is-upi-${app.id}`}
-                          href={app.href}
-                        >
-                          <span className="owner-row-label">{app.label}</span>
-                          <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                            <path d="m9 6 6 6-6 6" />
-                          </svg>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-              </dialog>
-            )}
-
-            {hasLocationDetails && (
+                  {/* 2. Visit Info (Location & Hours) */}
+                  {hasLocationDetails && (
                     <button
                       type="button"
                       className="owner-action-row is-location"
@@ -827,25 +763,67 @@ function SerialLookup({
                       </svg>
                     </button>
                   )}
-                  {whatsappHref && (
+
+                  {/* 3. Website */}
+                  {websiteHref && (
                     <a
-                      className="owner-action-row is-whatsapp"
-                      href={whatsappHref}
+                      className="owner-action-row is-website"
+                      href={websiteHref}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
                       <span className="owner-row-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
-                          <path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 20.5 11.8Z" />
-                          <path d="M9.4 8.9c.2-.4.5-.4.7-.4h.6c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.6l-.5.6c-.1.1-.1.3 0 .5a6.6 6.6 0 0 0 2.5 2.1c.2.1.4.1.5 0l.6-.7c.2-.2.4-.2.6-.1l1.5.7c.3.1.4.3.4.5s-.1.9-.5 1.3c-.4.4-1.2.6-1.9.4-1-.3-2.3-.9-3.6-2.1a10.4 10.4 0 0 1-2.2-3.2c-.3-.7-.2-1.5.3-2.2Z" />
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M3.5 12h17M12 3c2.2 2.5 3.3 5.5 3.3 9S14.2 18.5 12 21c-2.2-2.5-3.3-5.5-3.3-9S9.8 5.5 12 3Z" />
                         </svg>
                       </span>
-                      <span className="owner-row-label">WhatsApp</span>
+                      <span className="owner-row-label">Website</span>
                       <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                         <path d="m9 6 6 6-6 6" />
                       </svg>
                     </a>
                   )}
+
+                  {/* 4. Emergency & Payment */}
+                  {emergencyTelHref && (
+                    <button
+                      type="button"
+                      className="owner-action-row is-emergency"
+                      onClick={() => setIsEmergencyCallOpen(true)}
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6.6 2.8 9.5 2l2.1 5-2.2 1.8a15 15 0 0 0 5.8 5.8l1.8-2.2 5 2.1-.8 2.9a3 3 0 0 1-3.3 2.2A18.2 18.2 0 0 1 4.4 6.1a3 3 0 0 1 2.2-3.3Z" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">Emergency Call</span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </button>
+                  )}
+                  {upiHref && (
+                    <button
+                      type="button"
+                      className="owner-action-row is-pay"
+                      onClick={() => setIsPayOpen(true)}
+                    >
+                      <span className="owner-row-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                          <path d="M6 4h11M6 9h11M6 4h4a4 4 0 0 1 0 8H6l7 8" />
+                        </svg>
+                      </span>
+                      <span className="owner-row-label">
+                        Pay Now{account.upiName ? ` · ${account.upiName}` : ''}
+                      </span>
+                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </button>
+                  )}
+
+                  {/* 5. Social & Reviews */}
                   {instagramHref && (
                     <a
                       className="owner-action-row is-instagram"
@@ -902,44 +880,8 @@ function SerialLookup({
                       </svg>
                     </a>
                   )}
-                  {upiHref && (
-                    <button
-                      type="button"
-                      className="owner-action-row is-pay"
-                      onClick={() => setIsPayOpen(true)}
-                    >
-                      <span className="owner-row-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                          <path d="M6 4h11M6 9h11M6 4h4a4 4 0 0 1 0 8H6l7 8" />
-                        </svg>
-                      </span>
-                      <span className="owner-row-label">
-                        Pay Now{account.upiName ? ` · ${account.upiName}` : ''}
-                      </span>
-                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="m9 6 6 6-6 6" />
-                      </svg>
-                    </button>
-                  )}
-                  {websiteHref && (
-                    <a
-                      className="owner-action-row is-website"
-                      href={websiteHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span className="owner-row-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M3.5 12h17M12 3c2.2 2.5 3.3 5.5 3.3 9S14.2 18.5 12 21c-2.2-2.5-3.3-5.5-3.3-9S9.8 5.5 12 3Z" />
-                        </svg>
-                      </span>
-                      <span className="owner-row-label">Website</span>
-                      <svg className="owner-row-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="m9 6 6 6-6 6" />
-                      </svg>
-                    </a>
-                  )}
+
+                  {/* 6. Share (always last) */}
                   <button
                     className="owner-action-row is-share"
                     type="button"
