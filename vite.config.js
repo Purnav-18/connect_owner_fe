@@ -49,5 +49,19 @@ export default defineConfig(({ mode }) => {
         '/api': apiProxyConfig,
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react',
+                test: /node_modules[\\/](react|react-dom)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
+    },
   }
 })

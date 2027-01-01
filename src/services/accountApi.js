@@ -59,7 +59,12 @@ async function request(path, options = {}) {
   return result
 }
 
+const ACCOUNT_CACHE_TTL_MS = 30 * 1000
+const accountLookupCache = new Map()
+
 export function activateAccount(serialNumber, details) {
+  const key = String(serialNumber || '').trim()
+  accountLookupCache.delete(key)
   return request(`/accounts/${encodeURIComponent(serialNumber)}/activate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -67,8 +72,15 @@ export function activateAccount(serialNumber, details) {
   })
 }
 
-export function findAccount(serialNumber, signal) {
-  return request(`/accounts/${encodeURIComponent(serialNumber)}`, { signal })
+export async function findAccount(serialNumber, signal) {
+  const key = String(serialNumber || '').trim()
+  const cached = accountLookupCache.get(key)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data
+  }
+  const data = await request(`/accounts/${encodeURIComponent(serialNumber)}`, { signal })
+  accountLookupCache.set(key, { data, expiresAt: Date.now() + ACCOUNT_CACHE_TTL_MS })
+  return data
 }
 
 export function createOrder(orderPayload) {
